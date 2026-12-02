@@ -10,6 +10,22 @@ records the human-maintained compatibility summary.
 
 ### Fixed
 
+- The AgentGateway image is now built from compatibility fork commit
+  [`63ce7547`](https://github.com/apelogic-ai/agentgateway/commit/63ce75471b563f70cb8001698a714a1db83cc83f)
+  instead of `14a038bc` (2026-11-05). That commit brings in upstream `main` as of 2026-12-01 and the fork's
+  dependency security fixes (pulldown-cmark RUSTSEC-2026-0433, hickory-resolver RUSTSEC-2026-0514, and
+  seroval GHSA-p6vx-979v-rg4c in the UI).
+  - Every MCP-GW compatibility patch is carried unchanged: multi-provider authentication, algorithm
+    allowlists, optional token introspection, provider failure isolation and JWKS recovery.
+  - Generated AgentGateway configuration is unchanged.
+  - Upstream's RFC 6750 challenges change some 401 responses; status codes are the same.
+    - A route's `jwtAuth` now sends `WWW-Authenticate: Bearer` on a 401. It adds `error="invalid_token"`
+      when the token is invalid, expired or reported inactive by introspection. An unreachable
+      introspection endpoint gets the challenge without it.
+    - MCP authentication keeps its challenge with the protected-resource metadata URL, adding
+      `error="invalid_token"` for such a token. Its JSON body now says `invalid_token` with a reason
+      instead of always "JWT token required"; a missing token still gets "JWT token required".
+
 - Generic wrapper tool errors now include their explanation in `structuredContent.message`, as well
   as in the text content. Some MCP clients show the model only `structuredContent`, so agents saw a
   bare category such as `provider_rejected` without the explanation of what to fix. This covers
