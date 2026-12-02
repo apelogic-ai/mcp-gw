@@ -24,6 +24,15 @@ base:
 7. [a refreshed Chainguard runner base](https://github.com/apelogic-ai/agentgateway/pull/8)
    with the fixed CA certificate bundle for CVE-2026-91403.
 
+The current pin is fork `main` after [an upstream catch-up](https://github.com/apelogic-ai/agentgateway/pull/132)
+that merged upstream `main` at
+[`fe93af02`](https://github.com/agentgateway/agentgateway/commit/fe93af0217af79b124ba3f9fd0cd6c9defbd9f8b)
+(2026-12-01) and carried every patch above onto it unchanged. The fork also carries dependency
+security fixes that upstream hasn't released yet:
+[#130](https://github.com/apelogic-ai/agentgateway/pull/130),
+[#131](https://github.com/apelogic-ai/agentgateway/pull/131) and
+[#133](https://github.com/apelogic-ai/agentgateway/pull/133).
+
 These patches are required by the generated AgentGateway configuration and the
 authentication contract documented in this repository. Do not update the pin
 merely because upstream `main` advanced.
