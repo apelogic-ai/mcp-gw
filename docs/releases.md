@@ -19,7 +19,23 @@ release:
   corrections. Before 1.0, a narrowly scoped security hardening may also ship in a patch when its
   operator impact and opt-out are explicit in the upgrade notes.
 
-The current public release line is `v0.8.5`.
+The current public release line is `v0.8.6`.
+
+### 0.8.6 upgrade notes
+
+- The AgentGateway image is built from compatibility fork commit `63ce7547`: upstream `main` as of
+  2026-12-01 with every MCP-GW compatibility patch, plus dependency security fixes. Generated
+  AgentGateway configuration is unchanged. On a 401, a route's `jwtAuth` now sends
+  `WWW-Authenticate: Bearer`, and MCP authentication's JSON body names the reason
+  (`invalid_token`) instead of always "JWT token required"; status codes are unchanged. Update any
+  client that matches the old body text.
+- Chart: a `wrappers[]` entry may leave out `image` and use the new shared `genericWrapper.image`
+  (`repository`, `tag`, and a required `digest`). Values where every wrapper sets its own image render
+  as before. Set `genericWrapper.image.*` only once this chart is deployed: earlier charts refuse it at
+  schema validation. See the CHANGELOG for rollback.
+- Jira read tools return each issue's assignee (account ID and display name, or `null`); generic
+  wrapper tool errors also carry their explanation in `structuredContent.message`.
+- Release compatibility: **no migration and no new required value**.
 
 ### 0.8.5 upgrade notes
 

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
 
 describe("release metadata", () => {
-  const expectedVersion = "0.8.5";
+  const expectedVersion = "0.8.6";
 
   test("documents the release process and current package version", async () => {
     const [packageJson, changelog, releaseDocs, readme, skill] = await Promise.all([
@@ -161,7 +161,7 @@ describe("release metadata", () => {
       `ghcr.io/apelogic-ai/mcp-gw-remote-shell:${packageVersion}`,
     );
     expect(chart.annotations["artifacthub.io/changes"]).toContain("kind: added");
-    expect(chart.annotations["artifacthub.io/changes"]).toContain("jira-read-write preset");
+    expect(chart.annotations["artifacthub.io/changes"]).toContain("genericWrapper.image");
   });
 
   test("publishes organization-owned chart and Artifact Hub metadata", async () => {
