@@ -4,8 +4,8 @@ description: Agent-agnostic MCP gateway with independently enabled provider adap
 type: application
 icon: https://github.com/apelogic-ai.png
 kubeVersion: ">=1.32.0-0"
-version: 0.8.5
-appVersion: "0.8.5"
+version: 0.8.6
+appVersion: "0.8.6"
 maintainers:
   - name: HyperShell
     url: https://hypershell.ai
@@ -21,17 +21,17 @@ annotations:
       url: https://github.com/apelogic-ai/mcp-gw/issues
   artifacthub.io/images: |
     - name: mcp-gw-agentgateway
-      image: ghcr.io/apelogic-ai/mcp-gw-agentgateway:0.8.5
+      image: ghcr.io/apelogic-ai/mcp-gw-agentgateway:0.8.6
     - name: mcp-gw-google-workspace
-      image: ghcr.io/apelogic-ai/mcp-gw-google-workspace:0.8.5
+      image: ghcr.io/apelogic-ai/mcp-gw-google-workspace:0.8.6
     - name: mcp-gw-github-wrapper
-      image: ghcr.io/apelogic-ai/mcp-gw-github-wrapper:0.8.5
+      image: ghcr.io/apelogic-ai/mcp-gw-github-wrapper:0.8.6
     - name: mcp-gw-generic-wrapper
-      image: ghcr.io/apelogic-ai/mcp-gw-generic-wrapper:0.8.5
+      image: ghcr.io/apelogic-ai/mcp-gw-generic-wrapper:0.8.6
     - name: mcp-gw-governed-cli
-      image: ghcr.io/apelogic-ai/mcp-gw-governed-cli:0.8.5
+      image: ghcr.io/apelogic-ai/mcp-gw-governed-cli:0.8.6
     - name: mcp-gw-remote-shell
-      image: ghcr.io/apelogic-ai/mcp-gw-remote-shell:0.8.5
+      image: ghcr.io/apelogic-ai/mcp-gw-remote-shell:0.8.6
     - name: github-mcp-server
       image: ghcr.io/github/github-mcp-server:v1.6.0
   # Release images and the chart have signed GitHub build-provenance
@@ -40,8 +40,10 @@ annotations:
   # so it does not describe this Sigstore-backed evidence and is omitted.
   artifacthub.io/changes: |
     - kind: added
-      description: The Jira jira-read-write preset lets agents create, comment on, transition, update, and assign issues with each user's own Jira connection, through the same direct Jira Cloud REST v3 path as jira-read-only.
-    - kind: added
-      description: With providerCallbacks enabled, the shared AgentGateway HTTPRoute also publishes the exact OAuth callback of each enabled per-user OAuth wrapper.
+      description: A wrappers entry may leave out image and run from the shared, map-keyed genericWrapper.image (repository, tag, digest); entries that set their own image render as before.
     - kind: changed
-      description: Jira HTTP 400, 404, 409, and 422 refusals return a sanitized provider_rejected tool error instead of an empty HTTP error.
+      description: Jira jira_get_issue and jira_search_issues return each issue's assignee account ID and display name, or null when unassigned.
+    - kind: fixed
+      description: Generic wrapper tool errors include their explanation in structuredContent.message as well as in the text content.
+    - kind: security
+      description: The AgentGateway image is built from compatibility fork commit 63ce7547, with upstream main as of 2026-12-01 and fixes for RUSTSEC-2026-0433, RUSTSEC-2026-0514, and GHSA-p6vx-979v-rg4c.

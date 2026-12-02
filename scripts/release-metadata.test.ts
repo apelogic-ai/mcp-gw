@@ -161,7 +161,7 @@ describe("release metadata", () => {
       `ghcr.io/apelogic-ai/mcp-gw-remote-shell:${packageVersion}`,
     );
     expect(chart.annotations["artifacthub.io/changes"]).toContain("kind: added");
-    expect(chart.annotations["artifacthub.io/changes"]).toContain("jira-read-write preset");
+    expect(chart.annotations["artifacthub.io/changes"]).toContain("genericWrapper.image");
   });
 
   test("publishes organization-owned chart and Artifact Hub metadata", async () => {

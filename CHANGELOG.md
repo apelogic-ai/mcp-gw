@@ -8,6 +8,8 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-02
+
 ### Fixed
 
 - The AgentGateway image is now built from compatibility fork commit
@@ -1152,7 +1154,8 @@ Tagged but never published; use 0.8.5, which contains these changes.
 - Generated Google Workspace `gws_*` tool catalog with curated default service families.
 - Optional Google Workspace YAML policy file and external OPA policy integration.
 
-[Unreleased]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.5...HEAD
+[Unreleased]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.6...HEAD
+[0.8.6]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.2...v0.8.4
 [0.8.2]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.1...v0.8.2
