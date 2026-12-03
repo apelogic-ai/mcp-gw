@@ -19,7 +19,24 @@ release:
   corrections. Before 1.0, a narrowly scoped security hardening may also ship in a patch when its
   operator impact and opt-out are explicit in the upgrade notes.
 
-The current public release line is `v0.8.7`.
+The current public release line is `v0.8.8`.
+
+### 0.8.8 upgrade notes
+
+Generic-wrapper release. Only the generic wrapper image changes, in its Jira Cloud REST tools and
+catalogs; every other image changes only its package version. The chart changes only its version and
+image tags.
+
+- Jira `jira-read-only` and `jira-read-write` gain the read tools `jira_get_project_issue_types` and
+  `jira_list_comments`. `jira-read-write` also gains the write tools `jira_create_issue_link` and
+  `jira_add_remote_link`.
+- `jira_get_issue` also returns the plain-text description, labels, issue type, parent and issue
+  links. `jira_search_issues` takes `fields` and pages with `nextPageToken`. `jira_create_issue` takes
+  `labels` and `parent`, and `jira_update_issue` takes `labels`.
+- OAuth scopes are unchanged, so users don't need to connect again.
+- A policy that allows tools by action class covers the new tools. A policy, or a Task's tool tuples,
+  that names tools one by one must add the new names before agents can use them.
+- Release compatibility: **no migration and no new required value**.
 
 ### 0.8.7 upgrade notes
 

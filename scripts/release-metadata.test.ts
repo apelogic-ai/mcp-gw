@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
 
 describe("release metadata", () => {
-  const expectedVersion = "0.8.7";
+  const expectedVersion = "0.8.8";
 
   test("documents the release process and current package version", async () => {
     const [packageJson, changelog, releaseDocs, readme, skill] = await Promise.all([
@@ -160,10 +160,10 @@ describe("release metadata", () => {
     expect(chart.annotations["artifacthub.io/images"]).toContain(
       `ghcr.io/apelogic-ai/mcp-gw-remote-shell:${packageVersion}`,
     );
-    expect(chart.annotations["artifacthub.io/changes"]).toContain("kind: fixed");
-    expect(chart.annotations["artifacthub.io/changes"]).toContain(
-      "without the google-workspace backend",
-    );
+    expect(chart.annotations["artifacthub.io/changes"]).toContain("kind: added");
+    expect(chart.annotations["artifacthub.io/changes"]).toContain("jira_create_issue_link");
+    expect(chart.annotations["artifacthub.io/changes"]).toContain("kind: changed");
+    expect(chart.annotations["artifacthub.io/changes"]).toContain("nextPageToken");
   });
 
   test("publishes organization-owned chart and Artifact Hub metadata", async () => {
