@@ -8,6 +8,17 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+### Changed
+
+- Chart: the authorization broker no longer requires the `google-workspace` AgentGateway backend. A
+  deployment can offer broker sign-in to outside MCP clients while serving only other backends, and
+  those clients no longer see Google Workspace tools that refuse every call (#214).
+  - The Google Workspace wrapper still hosts the broker, so `googleWorkspace.enabled` stays required;
+    only the backend becomes optional. At most one `google-workspace` backend is allowed.
+  - `productionProfile` now accepts `googleWorkspace.enabled` with the broker and no Workspace backend.
+    A wrapper with neither is still refused.
+  - Deployments with the broker and the Workspace backend render unchanged.
+
 ## [0.8.6] - 2026-12-02
 
 ### Fixed

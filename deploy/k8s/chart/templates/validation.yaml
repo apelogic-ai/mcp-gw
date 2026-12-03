@@ -25,8 +25,9 @@
 {{- if gt $githubMcpTargets 1 }}
 {{- fail "productionProfile permits at most one enabled agentgateway backend named github-mcp" }}
 {{- end }}
-{{- if ne (gt $googleWorkspaceTargets 0) .Values.googleWorkspace.enabled }}
-{{- fail "productionProfile requires googleWorkspace.enabled to match the google-workspace backend" }}
+{{- /* The wrapper serves the Workspace backend, hosts the authorization broker, or both; never neither. */}}
+{{- if ne (or (gt $googleWorkspaceTargets 0) .Values.googleWorkspace.authorizationBroker.enabled) .Values.googleWorkspace.enabled }}
+{{- fail "productionProfile requires googleWorkspace.enabled to match the google-workspace backend or the authorization broker" }}
 {{- end }}
 {{- $githubEnabled := and .Values.githubWrapper.enabled .Values.githubMcp.enabled }}
 {{- if ne .Values.githubWrapper.enabled .Values.githubMcp.enabled }}
@@ -719,8 +720,9 @@
 {{- range .Values.agentgateway.backends }}
 {{- if and .enabled (eq .name "google-workspace") }}{{- $googleWorkspaceTargets = add1 $googleWorkspaceTargets }}{{- end }}
 {{- end }}
-{{- if ne $googleWorkspaceTargets 1 }}
-{{- fail "googleWorkspace.authorizationBroker requires exactly one enabled agentgateway backend named google-workspace" }}
+{{- /* The broker runs with or without the Workspace MCP backend; without it, MCP clients see no Workspace tools. */}}
+{{- if gt $googleWorkspaceTargets 1 }}
+{{- fail "googleWorkspace.authorizationBroker permits at most one enabled agentgateway backend named google-workspace" }}
 {{- end }}
 {{- range .Values.hop1.issuers }}
 {{- if eq .issuer "https://accounts.google.com" }}

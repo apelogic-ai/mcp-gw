@@ -2094,6 +2094,81 @@ describe("Kubernetes production chart", () => {
     }
   });
 
+  test("runs the authorization broker without the Google Workspace MCP backend", () => {
+    const rendered = helmTemplate(brokerWithoutWorkspaceBackendArgs());
+    const gatewayConfig = renderedResource(
+      rendered,
+      "ConfigMap",
+      "mcp-gateway-agentgateway-config",
+    );
+    const targets = gatewayConfig.slice(gatewayConfig.indexOf("targets:"));
+    const googleDeployment = renderedResource(
+      rendered,
+      "Deployment",
+      "mcp-gateway-google-workspace",
+    );
+
+    // No Workspace target, so a broker token's tools/list carries no Workspace tools.
+    expect(targets).not.toContain("- name: google-workspace");
+    expect(targets).toContain("- name: github-mcp");
+    expect(gatewayConfig).toContain("- issuer: https://mcp.example.com/oauth");
+    expect(gatewayConfig).toContain(
+      "url: http://mcp-gateway-authorization-broker:8080/oauth/.well-known/jwks.json",
+    );
+    expect(gatewayConfig).toMatch(/authorizationServers:\n\s+- https:\/\/mcp\.example\.com\/oauth/);
+    // The wrapper still hosts the broker behind its own Service and Ingress.
+    expect(deploymentEnvValue(googleDeployment, "MCP_AUTHORIZATION_ISSUER")).toBe(
+      "https://mcp.example.com/oauth",
+    );
+    expect(renderedResource(rendered, "Service", "mcp-gateway-authorization-broker")).toContain(
+      "app.kubernetes.io/component: google-workspace",
+    );
+    expect(renderedResource(rendered, "Ingress", "mcp-gateway-agentgateway-broker")).toContain(
+      "name: mcp-gateway-authorization-broker",
+    );
+  });
+
+  test("still refuses more than one Google Workspace backend with the broker", () => {
+    const backend = { name: "google-workspace", enabled: true, serviceName: "google-workspace" };
+    const result = helmTemplateResult([
+      ...brokerWithoutWorkspaceBackendArgs(),
+      "--set-json",
+      `agentgateway.backends=${JSON.stringify([backend, backend])}`,
+    ]);
+
+    assertHelmRejected(result);
+    expect(result.stderr.toString()).toContain(
+      "googleWorkspace.authorizationBroker permits at most one enabled agentgateway backend named google-workspace",
+    );
+  });
+
+  test("lets the production profile run the broker without the Workspace backend, never an idle wrapper", () => {
+    const productionBroker = [
+      "--values",
+      "deploy/k8s/examples/values-production-bundle.example.yaml",
+      ...brokerWithoutWorkspaceBackendArgs(),
+      "--set",
+      "productionProfile.enabled=true",
+      "--set",
+      "githubMcp.enabled=true",
+    ];
+    const rendered = helmTemplate(productionBroker);
+    expect(renderedResource(rendered, "Deployment", "mcp-gateway-google-workspace")).toContain(
+      "MCP_AUTHORIZATION_ISSUER",
+    );
+
+    const idle = helmTemplateResult([
+      "--values",
+      "deploy/k8s/examples/values-production-bundle.example.yaml",
+      "--set",
+      "agentgateway.backends[0].enabled=false",
+    ]);
+    assertHelmRejected(idle);
+    expect(idle.stderr.toString()).toContain(
+      "productionProfile requires googleWorkspace.enabled to match the google-workspace backend or the authorization broker",
+    );
+  });
+
   test("propagates one canonical broker profile to Google, GitHub, and AgentGateway", () => {
     const rendered = helmTemplate(brokerWithGithubArgs());
     const googleDeployment = renderedResource(
@@ -4407,6 +4482,23 @@ function brokerServiceName(rendered: string): string {
   const serviceName = /^\s{2}name: ([a-z0-9-]+)$/mu.exec(service!)?.[1];
   expect(serviceName).toBeString();
   return serviceName!;
+}
+
+// The broker with only the GitHub backend: the Google Workspace wrapper hosts the broker, no MCP tools.
+function brokerWithoutWorkspaceBackendArgs(): string[] {
+  return [
+    ...brokerWithGithubArgs(),
+    "--set-json",
+    `agentgateway.backends=${JSON.stringify([
+      {
+        name: "github-mcp",
+        enabled: true,
+        serviceName: "github-wrapper",
+        port: 8080,
+        path: "/mcp",
+      },
+    ])}`,
+  ];
 }
 
 function brokerWithGithubArgs(): string[] {

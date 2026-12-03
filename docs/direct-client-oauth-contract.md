@@ -189,8 +189,9 @@ For Kubernetes, configure these fields through the typed
 the selected key is mounted read-only at the fixed signing-file path. Disabled
 broker mode renders no broker environment, Secret projection, mount, public
 authorization paths, or broker trust entry. Enabled mode requires AgentGateway,
-the Google backend, and either chart-managed Ingress or an opt-in broker-only
-Gateway API HTTPRoute. Both modes route only the metadata-advertised
+the Google Workspace wrapper, and either chart-managed Ingress or an opt-in
+broker-only Gateway API HTTPRoute. The `google-workspace` AgentGateway backend is
+optional; without it, MCP clients see no Google Workspace tools. Both modes route only the metadata-advertised
 authorization surface to the broker-role Service, keep the exact MCP resource
 behind AgentGateway, and automatically add the broker issuer's public RS256
 JWKS as an AgentGateway verifier. Issuer, resource, callback, and public route
