@@ -8,6 +8,13 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+### Fixed
+
+- Generic wrapper OAuth status, such as `jira_oauth_status`, now offers actions that match the
+  connection state: `start` while disconnected, `disconnect` while connected, and both when a held
+  credential needs re-authorization. It used to offer `disconnect` in every state. GitHub and
+  Google status are unchanged.
+
 ## [0.8.8] - 2026-12-03
 
 ### Added

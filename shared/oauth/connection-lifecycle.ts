@@ -16,6 +16,7 @@ import type {
   IssuedCredentialGeneration,
   LifecycleErrorCategory,
   PendingCredentialCleanupRecord,
+  ProviderConnectionAction,
   ProviderCredentialEnvelope,
   ProviderRevocationResult,
   RefreshConnectionResult,
@@ -1936,8 +1937,20 @@ function statusFromRecord(
     lastValidatedAt: iso(record.lastValidatedAt),
     statusUpdatedAt: iso(record.updatedAt),
     capabilities: { ...adapter.capabilities },
-    ...(adapter.statusActions ? { actions: [...adapter.statusActions] } : {}),
+    ...statusActions(adapter, { connected, credentialHeld: !record.localDisabledAt }),
     errorCategory,
+  };
+}
+
+function statusActions(
+  adapter: DownstreamConnectionAdapter,
+  state: { connected: boolean; credentialHeld: boolean },
+): { actions?: ProviderConnectionAction[] } {
+  if (!adapter.statusActions) return {};
+  return {
+    actions: adapter.statusActions.filter((action) =>
+      action === "start" ? !state.connected : state.credentialHeld,
+    ),
   };
 }
 
@@ -1962,7 +1975,7 @@ function disconnectedStatus(
     lastValidatedAt: null,
     statusUpdatedAt: null,
     capabilities: { ...adapter.capabilities },
-    ...(adapter.statusActions ? { actions: [...adapter.statusActions] } : {}),
+    ...statusActions(adapter, { connected: false, credentialHeld: false }),
   };
 }
 
