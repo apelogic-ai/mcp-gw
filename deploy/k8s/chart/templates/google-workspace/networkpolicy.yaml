@@ -15,10 +15,11 @@ spec:
             matchLabels:
               {{- include "mcp-gateway.selectorLabels" (dict "Chart" .Chart "Release" .Release "Values" .Values "component" "agentgateway") | nindent 14 }}
         {{- if .Values.googleWorkspace.authorizationBroker.enabled }}
-        {{- if .Values.githubWrapper.enabled }}
+        {{- /* Every component that verifies broker tokens fetches the broker JWKS here. */}}
+        {{- range include "mcp-gateway.authorizationBrokerVerifierComponents" . | fromJsonArray }}
         - podSelector:
             matchLabels:
-              {{- include "mcp-gateway.selectorLabels" (dict "Chart" .Chart "Release" .Release "Values" .Values "component" "github-wrapper") | nindent 14 }}
+              {{- include "mcp-gateway.selectorLabels" (dict "Chart" $.Chart "Release" $.Release "Values" $.Values "component" .) | nindent 14 }}
         {{- end }}
         {{- end }}
       ports:

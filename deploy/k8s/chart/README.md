@@ -168,7 +168,9 @@ metadata/authorize/token/register/JWKS/callback
 paths to that Service, keeps the MCP resource behind AgentGateway, and adds the
 broker issuer's RS256 profile to AgentGateway and every enabled first-party wrapper.
 Internal JWKS retrieval uses the broker-role Service; public OAuth metadata continues
-advertising the public HTTPS `jwks_uri`. The issuer, resource, callback, and public
+advertising the public HTTPS `jwks_uri`. The Google wrapper's NetworkPolicy admits every
+component that receives that profile (the GitHub wrapper, each enabled generic wrapper, the
+db-mcp wrapper, governed CLI and remote shell) on the wrapper port, so each can fetch the JWKS. The issuer, resource, callback, and public
 host must describe one coherent HTTPS origin. See
 `deploy/k8s/examples/values-oauth-broker.example.yaml` in the source repository.
 Choose exactly one trusted ingress-source model. `ingressControllerPeer` must
