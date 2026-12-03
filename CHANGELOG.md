@@ -19,6 +19,20 @@ records the human-maintained compatibility summary.
     A wrapper with neither is still refused.
   - Deployments with the broker and the Workspace backend render unchanged.
 
+### Fixed
+
+- Chart: with the authorization broker on, the Google Workspace wrapper's NetworkPolicy now admits
+  every component that verifies broker tokens, not only AgentGateway and the GitHub wrapper. That
+  is each enabled generic wrapper (for example Jira), the db-mcp wrapper, governed CLI and remote
+  shell, on the wrapper port.
+  - Before, those components couldn't fetch the broker's signing keys from the in-cluster broker
+    Service. Generic wrappers rejected every broker token, so clients signed in through the broker
+    couldn't use their tools.
+  - Governed CLI and remote shell still refuse broker tokens, which carry no task authority claim;
+    the refusal now comes from that check instead of a key-fetch timeout.
+  - A deployment that added its own NetworkPolicy for this can remove it after upgrading.
+  - A chart test fails if a component receives the broker profile without being admitted (#215).
+
 ## [0.8.6] - 2026-12-02
 
 ### Fixed
