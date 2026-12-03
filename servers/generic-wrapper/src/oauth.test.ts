@@ -370,7 +370,7 @@ describe("Jira read-write connections", () => {
   test("a connection made under the read-only preset brokers no credential for any write tool", async () => {
     const lifecycle = await connectGranting(readOnlyScopes);
     const writeTools = catalog.tools.filter((tool) => tool.grants.actionClass === "write");
-    expect(writeTools).toHaveLength(5);
+    expect(writeTools).toHaveLength(7);
 
     for (const tool of writeTools) {
       expect(lifecycle.getActiveCredential(identity, tool.grants.scopes)).rejects.toBeInstanceOf(

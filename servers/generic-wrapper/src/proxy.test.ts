@@ -1296,6 +1296,8 @@ describe("Jira REST write tools", () => {
       "jira_transition_issue",
       "jira_update_issue",
       "jira_assign_issue",
+      "jira_create_issue_link",
+      "jira_add_remote_link",
     ]);
     for (const tool of readWriteCatalog.tools) {
       expect(tool.grants.scopes).toEqual(

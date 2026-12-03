@@ -8,6 +8,31 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+### Added
+
+- Jira `jira_get_project_issue_types` and `jira_list_comments` read tools in both `jira-read-only`
+  and `jira-read-write`.
+  - `jira_get_project_issue_types` lists the issue types you can create in a project, or, with
+    `issueTypeId`, that type's fields and whether each is required.
+  - `jira_list_comments` lists an issue's comments, oldest first, with each author and plain-text
+    body, paged with `startAt` and `maxResults`.
+- Jira `jira_create_issue_link` and `jira_add_remote_link` write tools in `jira-read-write`.
+  - `jira_create_issue_link` links two issues by link type name.
+  - `jira_add_remote_link` attaches an HTTPS link, such as a pull request, to an issue. The URL
+    identifies the link, so adding the same URL again updates it instead of adding a duplicate.
+- Both presets keep their existing OAuth scopes; there is no chart change.
+
+### Changed
+
+- Jira `jira_get_issue` now also returns the issue's description as plain text, in full, plus its
+  labels, issue type, parent, and issue links.
+- Jira `jira_search_issues` takes a `fields` list, with a default of summary, status, assignee, issue
+  type, and labels. It pages with `nextPageToken`: a result that has more pages includes it, and
+  passing it back returns the next page.
+- Jira `jira_create_issue` takes `labels` and a `parent` issue, such as an epic.
+  `jira_update_issue` takes `labels`, which replace all of the issue's labels.
+- Every Jira tool still returns only fixed fields, never Jira's raw response.
+
 ## [0.8.7] - 2026-12-03
 
 ### Changed

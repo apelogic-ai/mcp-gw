@@ -68,24 +68,38 @@ The API-token authentication toggle is unrelated to this OAuth 3LO path.
 
 `catalog.preset: jira-read-write` lets agents create and update issues with each
 user's own Jira connection. It uses the same direct Jira Cloud REST v3 path as
-`jira-read-only` and keeps its three read tools unchanged. It adds:
+`jira-read-only` and keeps all of its read tools. It adds:
 
-| Tool                    | Action class | What it does                                                                                                                               |
-| ----------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `jira_list_transitions` | read         | Lists the workflow transitions you can apply to an issue now.                                                                              |
-| `jira_create_issue`     | write        | Creates an issue from a project key, an issue type name, a summary, and an optional plain-text description. Returns its ID, key, and link. |
-| `jira_add_comment`      | write        | Adds a plain-text comment to an issue.                                                                                                     |
-| `jira_transition_issue` | write        | Moves an issue through a transition from `jira_list_transitions`.                                                                          |
-| `jira_update_issue`     | write        | Changes an issue's summary, description, or both. A new description replaces the old one.                                                  |
-| `jira_assign_issue`     | write        | Assigns an issue to an account ID, or unassigns it with `null`. `jira_get_current_user` returns your own account ID.                       |
+| Tool                     | Action class | What it does                                                                                                                                                                            |
+| ------------------------ | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jira_list_transitions`  | read         | Lists the workflow transitions you can apply to an issue now.                                                                                                                           |
+| `jira_create_issue`      | write        | Creates an issue from a project key, an issue type name, a summary, and optionally a plain-text description, labels, and a parent issue such as an epic. Returns its ID, key, and link. |
+| `jira_add_comment`       | write        | Adds a plain-text comment to an issue.                                                                                                                                                  |
+| `jira_transition_issue`  | write        | Moves an issue through a transition from `jira_list_transitions`.                                                                                                                       |
+| `jira_update_issue`      | write        | Changes an issue's summary, description, labels, or any of them. A new description replaces the old one, and new labels replace all of the old ones.                                    |
+| `jira_assign_issue`      | write        | Assigns an issue to an account ID, or unassigns it with `null`. `jira_get_current_user` returns your own account ID.                                                                    |
+| `jira_create_issue_link` | write        | Links two issues with a link type name, for example Relates or Blocks.                                                                                                                  |
+| `jira_add_remote_link`   | write        | Attaches an HTTPS link, such as a pull request, to an issue. The URL identifies the link, so adding the same URL again updates it instead of adding a duplicate.                        |
 
-In both presets, `jira_get_issue` and `jira_search_issues` return each issue's
-ID, key, summary, status, and assignee. The assignee is its account ID and
-display name only, or `null` when the issue is unassigned, so an agent can check
-`jira_assign_issue` against `jira_get_current_user`.
+Both presets have these read tools:
 
-Every write tool needs `write:jira-work`, and `jira_list_transitions` needs
-`read:jira-work`. The chart requires exactly the four scopes listed under
+| Tool                           | What it does                                                                                                                                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jira_get_current_user`        | Returns your account ID, display name, email address, and whether the account is active.                                                                                                                          |
+| `jira_get_issue`               | Returns an issue's ID, key, summary, status, assignee, description, labels, issue type, parent, and issue links.                                                                                                  |
+| `jira_search_issues`           | Searches with JQL. `fields` chooses the issue fields to return; the default is summary, status, assignee, issue type, and labels. A result with `nextPageToken` has more pages: pass it back to get the next one. |
+| `jira_get_project_issue_types` | Lists the issue types you can create in a project, or, with `issueTypeId`, that type's fields and whether each is required.                                                                                       |
+| `jira_list_comments`           | Lists an issue's comments, oldest first, with each author and body. `startAt` and `maxResults` page through them.                                                                                                 |
+
+Descriptions and comment bodies come back as plain text, one line per
+paragraph, the same form that the write tools accept. They are returned in
+full. The assignee is its account ID and display name only, or `null` when the
+issue is unassigned, so an agent can check `jira_assign_issue` against
+`jira_get_current_user`. Every tool returns only these fixed fields, never
+Jira's raw response.
+
+Every write tool needs `write:jira-work`, and every read tool except
+`jira_get_current_user` needs `read:jira-work`. The chart requires exactly the four scopes listed under
 Prerequisites for this preset and refuses any other scope. The preset has no
 delete, attachment, administration, or user-search tools, and it does not set
 other fields. Plain text becomes one paragraph per line.
