@@ -143,6 +143,66 @@ describe("remote shell HTTP", () => {
     expect(calls).toHaveLength(0);
   });
 
+  test("refuses tokens without the task authority claim, such as authorization-broker tokens", async () => {
+    // Task-tool authorization treats a token without the claim as unrestricted,
+    // so remote shell must refuse it itself: run, start, status and cancel.
+    const executions: SsmRunRequest[] = [];
+    const starts: SsmRunRequest[] = [];
+    const cancels: SsmCommandJob[] = [];
+    const events: RemoteShellAuditEvent[] = [];
+    const ssm = fakeSsm({
+      execute: (request) => {
+        executions.push(request);
+        return Promise.resolve(success);
+      },
+      start: (request) => {
+        starts.push(request);
+        return Promise.resolve({
+          commandId: "cmd-owned",
+          instanceId: request.instanceId,
+          startedAt: 0,
+          deadline: request.timeoutSeconds * 1000 + 15_000,
+        });
+      },
+      wait: () => new Promise(() => undefined),
+      cancel: (job) => {
+        cancels.push(job);
+        return Promise.resolve();
+      },
+    });
+    const unscoped: Hop1Identity = {
+      profile: "mcp-oauth-broker",
+      issuer: "https://mcp.example.com",
+      subject: binding.subject,
+      email: "user@example.com",
+      claims: { scope: "mcp" },
+    };
+    const handler = createRemoteShellHttpHandler({
+      ...baseOptions(ssm, events),
+      authenticate: (token) =>
+        Promise.resolve(token === "unscoped" ? unscoped : taskIdentity("write")),
+    });
+    const run = { target: "controller", command: "true" };
+    const send = async (path: string, method = "GET", body?: unknown) =>
+      (await handler(apiRequest(path, { method, token: "unscoped", body }))).status;
+
+    const started = await handler(apiRequest("/shell/jobs", { method: "POST", body: run }));
+    expect(started.status).toBe(202);
+    const { job_id: jobId } = (await started.json()) as { job_id: string };
+    expect(starts).toHaveLength(1);
+
+    expect(await send("/shell/run?wait=full", "POST", run)).toBe(403);
+    expect(await send("/shell/jobs", "POST", run)).toBe(403);
+    expect(await send(`/shell/jobs/${jobId}`)).toBe(404);
+    expect(await send(`/shell/jobs/${jobId}/cancel`, "POST")).toBe(404);
+
+    expect([executions.length, starts.length, cancels.length]).toEqual([0, 1, 0]);
+    expect(events.filter((event) => event.status === "deny").map((event) => event.error)).toEqual([
+      "task_tool_not_approved",
+      "task_tool_not_approved",
+    ]);
+  });
+
   test("refuses targets absent from the signed run-token claim", async () => {
     const calls: SsmRunRequest[] = [];
     const handler = createRemoteShellHttpHandler({
