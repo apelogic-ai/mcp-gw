@@ -19,7 +19,26 @@ release:
   corrections. Before 1.0, a narrowly scoped security hardening may also ship in a patch when its
   operator impact and opt-out are explicit in the upgrade notes.
 
-The current public release line is `v0.8.6`.
+The current public release line is `v0.8.7`.
+
+### 0.8.7 upgrade notes
+
+Chart-only release. Image source is unchanged since 0.8.6 apart from the package version and one
+remote-shell test file.
+
+- With the authorization broker on, the Google Workspace wrapper's NetworkPolicy now admits every
+  component that verifies broker tokens on the wrapper port: the GitHub wrapper, each enabled generic
+  wrapper, the db-mcp wrapper, governed CLI and remote shell. Generic wrappers can then fetch the
+  broker JWKS and accept broker tokens. A deployment that added its own NetworkPolicy for this can
+  remove it after upgrading. Governed CLI and remote shell still refuse broker tokens.
+- The authorization broker no longer requires the `google-workspace` AgentGateway backend (at most one
+  is allowed). To offer broker sign-in without the Google Workspace tools, keep
+  `googleWorkspace.enabled` and disable that backend, after this chart is deployed: earlier charts
+  refuse the broker without it. `productionProfile` accepts the Google wrapper with the broker and no
+  Workspace backend.
+- Deployments with the broker off, or with the broker and the Workspace backend, render unchanged
+  apart from the version labels and image tags.
+- Release compatibility: **no migration and no new required value**.
 
 ### 0.8.6 upgrade notes
 

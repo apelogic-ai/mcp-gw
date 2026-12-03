@@ -4,8 +4,8 @@ description: Agent-agnostic MCP gateway with independently enabled provider adap
 type: application
 icon: https://github.com/apelogic-ai.png
 kubeVersion: ">=1.32.0-0"
-version: 0.8.6
-appVersion: "0.8.6"
+version: 0.8.7
+appVersion: "0.8.7"
 maintainers:
   - name: HyperShell
     url: https://hypershell.ai
@@ -21,17 +21,17 @@ annotations:
       url: https://github.com/apelogic-ai/mcp-gw/issues
   artifacthub.io/images: |
     - name: mcp-gw-agentgateway
-      image: ghcr.io/apelogic-ai/mcp-gw-agentgateway:0.8.6
+      image: ghcr.io/apelogic-ai/mcp-gw-agentgateway:0.8.7
     - name: mcp-gw-google-workspace
-      image: ghcr.io/apelogic-ai/mcp-gw-google-workspace:0.8.6
+      image: ghcr.io/apelogic-ai/mcp-gw-google-workspace:0.8.7
     - name: mcp-gw-github-wrapper
-      image: ghcr.io/apelogic-ai/mcp-gw-github-wrapper:0.8.6
+      image: ghcr.io/apelogic-ai/mcp-gw-github-wrapper:0.8.7
     - name: mcp-gw-generic-wrapper
-      image: ghcr.io/apelogic-ai/mcp-gw-generic-wrapper:0.8.6
+      image: ghcr.io/apelogic-ai/mcp-gw-generic-wrapper:0.8.7
     - name: mcp-gw-governed-cli
-      image: ghcr.io/apelogic-ai/mcp-gw-governed-cli:0.8.6
+      image: ghcr.io/apelogic-ai/mcp-gw-governed-cli:0.8.7
     - name: mcp-gw-remote-shell
-      image: ghcr.io/apelogic-ai/mcp-gw-remote-shell:0.8.6
+      image: ghcr.io/apelogic-ai/mcp-gw-remote-shell:0.8.7
     - name: github-mcp-server
       image: ghcr.io/github/github-mcp-server:v1.6.0
   # Release images and the chart have signed GitHub build-provenance
@@ -39,11 +39,7 @@ annotations:
   # artifacthub.io/signKey annotation requires a PGP fingerprint and key URL,
   # so it does not describe this Sigstore-backed evidence and is omitted.
   artifacthub.io/changes: |
-    - kind: added
-      description: A wrappers entry may leave out image and run from the shared, map-keyed genericWrapper.image (repository, tag, digest); entries that set their own image render as before.
     - kind: changed
-      description: Jira jira_get_issue and jira_search_issues return each issue's assignee account ID and display name, or null when unassigned.
+      description: The authorization broker can run without the google-workspace backend (at most one is allowed), so broker sign-in no longer exposes Google Workspace tools; productionProfile accepts the Google wrapper with the broker and no Workspace backend.
     - kind: fixed
-      description: Generic wrapper tool errors include their explanation in structuredContent.message as well as in the text content.
-    - kind: security
-      description: The AgentGateway image is built from compatibility fork commit 63ce7547, with upstream main as of 2026-12-01 and fixes for RUSTSEC-2026-0433, RUSTSEC-2026-0514, and GHSA-p6vx-979v-rg4c.
+      description: With the authorization broker on, the Google Workspace wrapper's NetworkPolicy admits every component that verifies broker tokens (GitHub wrapper, enabled generic wrappers, the db-mcp wrapper, governed CLI and remote shell), so each can fetch the broker JWKS.

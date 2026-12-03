@@ -1,6 +1,6 @@
 {
   "name": "mcp-gateway",
-  "version": "0.8.6",
+  "version": "0.8.7",
   "description": "Agent-agnostic remote MCP gateway with pluggable provider adapters.",
   "license": "MIT",
   "private": true,
