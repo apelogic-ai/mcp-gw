@@ -188,9 +188,11 @@ googleWorkspace:
 
 The chart enforces canonical public HTTPS URLs and requires the issuer,
 resource, callback, and public route host to share one origin. It also requires
-the Google Workspace backend, either chart-managed Ingress or the opt-in broker
-HTTPRoute, applied database migrations (through the chart hook or separately),
-and a complete signing-key Secret reference.
+the Google Workspace wrapper (`googleWorkspace.enabled`), either chart-managed
+Ingress or the opt-in broker HTTPRoute, applied database migrations (through the
+chart hook or separately), and a complete signing-key Secret reference. The
+`google-workspace` AgentGateway backend is optional: leave it disabled to offer
+broker sign-in without the Google Workspace tools.
 
 For a deployment that already owns an `/mcp` Gateway API HTTPRoute, layer
 `deploy/k8s/examples/values-gateway-api-broker.example.yaml` over the broker

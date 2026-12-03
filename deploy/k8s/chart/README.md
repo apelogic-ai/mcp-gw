@@ -158,8 +158,10 @@ either constrained DCR or at least one static public client. The signing JWKS is
 never a values or environment value: `signingKeyring.secretKeyRef` selects one
 key from an existing Secret, and the chart projects it read-only at
 `/var/run/secrets/mcp-gateway/broker/signing-jwks.json`. Broker mode also
-requires AgentGateway, the Google backend, and either its public Ingress or the
-opt-in broker-only Gateway API HTTPRoute. The chart creates a
+requires AgentGateway, the Google wrapper (`googleWorkspace.enabled`), and either
+its public Ingress or the opt-in broker-only Gateway API HTTPRoute. The
+`google-workspace` AgentGateway backend is optional (at most one): leave it
+disabled to offer broker sign-in without the Google Workspace tools. The chart creates a
 provider-neutral DNS-label-bounded Service derived from
 `<fullname>-authorization-broker` and selecting the existing Google wrapper
 pods. Long fullnames are truncated with a stable identity hash so distinct
