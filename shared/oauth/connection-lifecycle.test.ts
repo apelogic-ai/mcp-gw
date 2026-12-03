@@ -599,6 +599,47 @@ describe("provider-neutral connection lifecycle", () => {
     expect(adapter.renewCalls).toBe(1);
   });
 
+  test("offers only the status actions that fit the connection state", async () => {
+    const store = new InMemoryOAuthTokenStore();
+    const adapter = Object.assign(new FixtureAdapter(), {
+      statusActions: ["start", "disconnect"] as const,
+    });
+    const lifecycle = fixtureLifecycle(store, adapter);
+
+    expect(await lifecycle.status(identity, scopes)).toMatchObject({
+      phase: "disconnected",
+      actions: ["start"],
+    });
+
+    await authorize(lifecycle, "active-1", "renewal-1");
+    expect(await lifecycle.status(identity, scopes)).toMatchObject({
+      phase: "connected",
+      actions: ["disconnect"],
+    });
+    expect(await lifecycle.status(identity, [...scopes, "admin"])).toMatchObject({
+      phase: "reauthorization_required",
+      actions: ["start", "disconnect"],
+    });
+
+    expect(await lifecycle.disconnect(identity, scopes)).toMatchObject({
+      phase: "disconnected",
+      actions: ["start"],
+    });
+    expect(await lifecycle.status(identity, scopes)).toMatchObject({
+      phase: "disconnected",
+      actions: ["start"],
+    });
+  });
+
+  test("omits status actions for an adapter that declares none", async () => {
+    const store = new InMemoryOAuthTokenStore();
+    const lifecycle = fixtureLifecycle(store, new FixtureAdapter());
+
+    expect(await lifecycle.status(identity, scopes)).not.toHaveProperty("actions");
+    await authorize(lifecycle, "active-1", "renewal-1");
+    expect(await lifecycle.status(identity, scopes)).not.toHaveProperty("actions");
+  });
+
   test("turns an invalid renewal credential into reauthorization_required", async () => {
     const store = new InMemoryOAuthTokenStore();
     const adapter = new FixtureAdapter();

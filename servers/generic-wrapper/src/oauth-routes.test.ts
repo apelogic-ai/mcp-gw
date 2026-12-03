@@ -132,7 +132,7 @@ describe("generic OAuth routes", () => {
     expect(await missing.json()).toEqual({ error: "not_found", code: "oauth_route_not_found" });
   });
 
-  test("advertises disconnect and removes only the authenticated principal's credential", async () => {
+  test("offers actions by connection state and removes only the authenticated principal's credential", async () => {
     const tokenStore = new InMemoryOAuthTokenStore();
     const stateStore = new InMemoryOAuthStateStore();
     const lifecycle = config.lifecycle(tokenStore);
@@ -178,7 +178,13 @@ describe("generic OAuth routes", () => {
     expect(await disconnected.json()).toMatchObject({
       phase: "disconnected",
       connected: false,
-      actions: ["disconnect"],
+      actions: ["start"],
+    });
+    const afterDisconnect = await request("/connections/search-provider/status", "alice");
+    expect(await afterDisconnect.json()).toMatchObject({
+      phase: "disconnected",
+      connected: false,
+      actions: ["start"],
     });
     expect(lifecycle.getActiveCredential(identity, descriptor.scopes)).rejects.toBeInstanceOf(
       Error,
