@@ -2166,6 +2166,72 @@ describe("Kubernetes production chart", () => {
     expect(rendered).not.toContain("0.0.0.0/0");
   });
 
+  test("admits every component that verifies broker tokens to the broker JWKS", () => {
+    const rendered = helmTemplate(brokerWithEveryVerifierArgs());
+    const brokerIssuer = "https://mcp.example.com/oauth";
+    const verifiers = renderedDocuments(rendered)
+      .filter((doc) => doc.kind === "Deployment")
+      .filter((doc) =>
+        containerEnv(doc).some(
+          (env) =>
+            env.name === "HOP1_ISSUERS_JSON" &&
+            (JSON.parse(env.value ?? "[]") as Array<{ issuer?: string }>).some(
+              (profile) => profile.issuer === brokerIssuer,
+            ),
+        ),
+      )
+      .map((doc) => componentLabel(doc))
+      .sort();
+
+    // Every component the chart hands the broker profile to, so a new one fails here until admitted.
+    expect(verifiers).toEqual([
+      "db-mcp",
+      "generic-wrapper-private-search",
+      "generic-wrapper-public-search",
+      "github-wrapper",
+      "governed-cli",
+      "remote-shell",
+    ]);
+    const policy = renderedDocuments(rendered).find(
+      (doc) =>
+        doc.kind === "NetworkPolicy" && doc.metadata?.name === "mcp-gateway-google-workspace",
+    );
+    expect(policy).toBeDefined();
+    const brokerPortPeers = (policy!.spec?.ingress ?? [])
+      .filter((rule) => (rule.ports ?? []).some((port) => port.port === 8080))
+      .flatMap((rule) => rule.from ?? [])
+      .filter((peer) => peer.namespaceSelector === undefined && peer.ipBlock === undefined)
+      .map((peer) => peer.podSelector?.matchLabels ?? {});
+    for (const component of verifiers) {
+      expect(brokerPortPeers).toContainEqual({
+        "app.kubernetes.io/name": "mcp-gateway",
+        "app.kubernetes.io/instance": "mcp-gateway",
+        "app.kubernetes.io/component": component,
+      });
+    }
+  });
+
+  test("admits only agentgateway to Google Workspace when the broker is off", () => {
+    const rendered = helmTemplate([
+      "--values",
+      "deploy/k8s/examples/values-production-bundle.example.yaml",
+      ...everyBrokerVerifierArgs(),
+    ]);
+    const policy = renderedResource(rendered, "NetworkPolicy", "mcp-gateway-google-workspace");
+
+    expect(policy).toContain("app.kubernetes.io/component: agentgateway");
+    for (const component of [
+      "github-wrapper",
+      "generic-wrapper-public-search",
+      "generic-wrapper-private-search",
+      "db-mcp",
+      "governed-cli",
+      "remote-shell",
+    ]) {
+      expect(policy).not.toContain(`app.kubernetes.io/component: ${component}`);
+    }
+  });
+
   test("keeps broker-disabled Google and GitHub issuer rendering unchanged", () => {
     const rendered = helmTemplate([
       "--values",
@@ -4407,6 +4473,76 @@ function brokerServiceName(rendered: string): string {
   const serviceName = /^\s{2}name: ([a-z0-9-]+)$/mu.exec(service!)?.[1];
   expect(serviceName).toBeString();
   return serviceName!;
+}
+
+type RenderedDocument = {
+  kind?: string;
+  metadata?: { name?: string; labels?: Record<string, string> };
+  spec?: {
+    template?: { spec?: { containers?: Array<{ env?: Array<{ name: string; value?: string }> }> } };
+    ingress?: Array<{
+      from?: Array<{
+        podSelector?: { matchLabels?: Record<string, string> };
+        namespaceSelector?: unknown;
+        ipBlock?: unknown;
+      }>;
+      ports?: Array<{ port?: number }>;
+    }>;
+  };
+};
+
+function renderedDocuments(rendered: string): RenderedDocument[] {
+  return parseAllDocuments(rendered)
+    .map((doc) => doc.toJS() as RenderedDocument | null)
+    .filter((doc): doc is RenderedDocument => doc !== null);
+}
+
+function containerEnv(doc: RenderedDocument): Array<{ name: string; value?: string }> {
+  return (doc.spec?.template?.spec?.containers ?? []).flatMap((container) => container.env ?? []);
+}
+
+function componentLabel(doc: RenderedDocument): string {
+  return doc.metadata?.labels?.["app.kubernetes.io/component"] ?? "";
+}
+
+function brokerWithEveryVerifierArgs(): string[] {
+  return [...brokerWithGithubArgs(), ...everyBrokerVerifierArgs()];
+}
+
+// Every component besides Google Workspace and the GitHub wrapper that the chart hands the broker profile to.
+function everyBrokerVerifierArgs(): string[] {
+  return [
+    "--set-json",
+    `wrappers=${JSON.stringify(genericWrappers())}`,
+    "--set",
+    "dbMcp.enabled=true",
+    "--set-string",
+    "dbMcp.image.repository=registry.example.com/mcp/db-mcp",
+    "--set-string",
+    `dbMcp.image.digest=sha256:${"d".repeat(64)}`,
+    "--set-json",
+    `dbMcp.wrapper=${JSON.stringify(dbMcpWrapper())}`,
+    "--set",
+    "governedCli.enabled=true",
+    "--set-string",
+    `governedCli.image.digest=sha256:${"d".repeat(64)}`,
+    "--set-string",
+    "governedCli.kubeconfigSecretRef.name=runner-kubeconfig",
+    "--set-string",
+    "governedCli.kubeconfigSecretRef.key=kubeconfig",
+    "--set-json",
+    'governedCli.networkPolicy.ingressPeers=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}},"podSelector":{"matchLabels":{"app.kubernetes.io/component":"controller"}}}]',
+    "--set",
+    "remoteShell.enabled=true",
+    "--set-string",
+    `remoteShell.image.digest=sha256:${"e".repeat(64)}`,
+    "--set-string",
+    "remoteShell.aws.region=us-east-1",
+    "--set",
+    "remoteShell.serviceAccount.podIdentity=true",
+    "--set-json",
+    'remoteShell.networkPolicy.ingressPeers=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"task-runners"}}}]',
+  ];
 }
 
 function brokerWithGithubArgs(): string[] {

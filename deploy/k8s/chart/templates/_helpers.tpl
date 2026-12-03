@@ -66,6 +66,33 @@
 {{- toJson $profile -}}
 {{- end -}}
 
+{{/*
+Components whose HOP1_ISSUERS_JSON carries the broker profile, so they fetch the broker JWKS from the
+Google Workspace wrapper. Keep in step with every template that includes
+mcp-gateway.hop1IssuersWithAuthorizationBrokerJson; agentgateway is admitted separately.
+*/}}
+{{- define "mcp-gateway.authorizationBrokerVerifierComponents" -}}
+{{- $components := list -}}
+{{- if .Values.githubWrapper.enabled -}}
+{{- $components = append $components "github-wrapper" -}}
+{{- end -}}
+{{- range .Values.wrappers -}}
+{{- if .enabled -}}
+{{- $components = append $components (printf "generic-wrapper-%s" .name) -}}
+{{- end -}}
+{{- end -}}
+{{- if and .Values.dbMcp.enabled .Values.dbMcp.wrapper.enabled -}}
+{{- $components = append $components "db-mcp" -}}
+{{- end -}}
+{{- if .Values.governedCli.enabled -}}
+{{- $components = append $components "governed-cli" -}}
+{{- end -}}
+{{- if .Values.remoteShell.enabled -}}
+{{- $components = append $components "remote-shell" -}}
+{{- end -}}
+{{- toJson $components -}}
+{{- end -}}
+
 {{- define "mcp-gateway.hop1IssuersWithAuthorizationBrokerJson" -}}
 {{- $profiles := include "mcp-gateway.hop1IssuersJson" .Values.hop1.issuers | fromJsonArray -}}
 {{- $brokerProfile := include "mcp-gateway.authorizationBrokerVerificationProfile" . | fromJson -}}
