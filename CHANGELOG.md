@@ -8,6 +8,8 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-03
+
 ### Changed
 
 - Chart: the authorization broker no longer requires the `google-workspace` AgentGateway backend. A
@@ -1179,7 +1181,8 @@ Tagged but never published; use 0.8.5, which contains these changes.
 - Generated Google Workspace `gws_*` tool catalog with curated default service families.
 - Optional Google Workspace YAML policy file and external OPA policy integration.
 
-[Unreleased]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.6...HEAD
+[Unreleased]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.7...HEAD
+[0.8.7]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.2...v0.8.4
