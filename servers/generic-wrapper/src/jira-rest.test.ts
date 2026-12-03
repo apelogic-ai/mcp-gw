@@ -129,11 +129,11 @@ describe("Jira REST tools", () => {
         fields: {
           summary: "Example",
           status: { id: "1", name: "Open", extra: "drop" },
-          issuetype: { id: "2", name: "Task" },
-          priority: { id: "3", name: "Medium" },
+          issuetype: { id: "2", name: "Task", iconUrl: "drop" },
+          priority: { id: "3", name: "drop" },
           labels: ["safe"],
-          updated: "2026-10-14T00:00:00Z",
-          description: "drop",
+          updated: "drop",
+          description: { type: "doc", version: 1, content: [], extra: "drop" },
         },
         extra: "drop",
       };
@@ -159,11 +159,11 @@ describe("Jira REST tools", () => {
       "https://api.atlassian.com/oauth/token/accessible-resources",
       "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/myself",
       "https://api.atlassian.com/oauth/token/accessible-resources",
-      "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/search/jql?jql=project+%3D+EX&maxResults=2&fields=summary%2Cstatus%2Cassignee",
+      "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/search/jql?jql=project+%3D+EX&maxResults=2&fields=summary%2Cstatus%2Cassignee%2Cissuetype%2Clabels",
       "https://api.atlassian.com/oauth/token/accessible-resources",
-      "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/issue/EX-1?fields=summary%2Cstatus%2Cassignee",
+      "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/issue/EX-1?fields=summary%2Cstatus%2Cassignee%2Cdescription%2Clabels%2Cissuetype%2Cparent%2Cissuelinks",
       "https://api.atlassian.com/oauth/token/accessible-resources",
-      "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/issue/10001?fields=summary%2Cstatus%2Cassignee",
+      "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/issue/10001?fields=summary%2Cstatus%2Cassignee%2Cdescription%2Clabels%2Cissuetype%2Cparent%2Cissuelinks",
     ]);
     expect(
       requests.every((request) => request.headers.get("authorization") === "Bearer secret-token"),
@@ -592,6 +592,540 @@ describe("Jira REST write tools", () => {
     expect(response.status).toBe(400);
     expect(await response.text()).toBe("");
   });
+
+  const doc = (...content: unknown[]) => ({ type: "doc", version: 1, content });
+  const para = (...content: unknown[]) => ({ type: "paragraph", content });
+  const text = (value: string) => ({ type: "text", text: value, marks: [{ type: "strong" }] });
+
+  test("returns an issue's description as plain text with its labels, type, parent and links", async () => {
+    const { execute, requests } = recordingExecutor(() =>
+      Response.json({
+        id: "10001",
+        key: "EX-1",
+        self: "drop",
+        fields: {
+          summary: "Finding",
+          status: { id: "1", name: "Open", statusCategory: "drop" },
+          assignee: null,
+          description: doc(
+            { type: "heading", attrs: { level: 2 }, content: [text("Title")] },
+            para(text("Line one"), { type: "hardBreak" }, text("line two")),
+            para(),
+            {
+              type: "bulletList",
+              content: [
+                { type: "listItem", content: [para(text("first"))] },
+                { type: "listItem", content: [para(text("second"))] },
+              ],
+            },
+            para({ type: "mention", attrs: { id: "drop", text: "@Alice" } }, text(" done")),
+          ),
+          labels: ["finding", "security"],
+          issuetype: { id: "10002", name: "Bug", iconUrl: "drop" },
+          parent: {
+            id: "10000",
+            key: "EX-0",
+            self: "drop",
+            fields: { summary: "Epic", status: { id: "1", name: "Open" }, priority: "drop" },
+          },
+          issuelinks: [
+            {
+              id: "500",
+              self: "drop",
+              type: {
+                id: "10003",
+                name: "Relates",
+                inward: "relates to",
+                outward: "relates to",
+                self: "drop",
+              },
+              outwardIssue: {
+                id: "10005",
+                key: "EX-5",
+                self: "drop",
+                fields: { summary: "Other", status: { id: "3", name: "Done" }, priority: "drop" },
+              },
+            },
+            {
+              id: "501",
+              type: { id: "10004", name: "Blocks", inward: "is blocked by", outward: "blocks" },
+              inwardIssue: {
+                id: "10006",
+                key: "EX-6",
+                fields: { summary: "Blocker", status: { id: "1", name: "Open" } },
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    const response = await execute({
+      id: 20,
+      tool: writeTool("jira_get_issue"),
+      arguments: { issueKey: "EX-1" },
+      credential,
+    });
+
+    expect(await response.clone().text()).not.toContain("drop");
+    expect(await structured(response)).toEqual({
+      id: "10001",
+      key: "EX-1",
+      fields: {
+        summary: "Finding",
+        status: { id: "1", name: "Open" },
+        assignee: null,
+        description: "Title\nLine one\nline two\n\n- first\n- second\n@Alice done",
+        labels: ["finding", "security"],
+        issuetype: { id: "10002", name: "Bug" },
+        parent: { id: "10000", key: "EX-0", summary: "Epic", status: { id: "1", name: "Open" } },
+        issuelinks: [
+          {
+            id: "500",
+            type: { name: "Relates", inward: "relates to", outward: "relates to" },
+            direction: "outward",
+            issue: {
+              id: "10005",
+              key: "EX-5",
+              summary: "Other",
+              status: { id: "3", name: "Done" },
+            },
+          },
+          {
+            id: "501",
+            type: { name: "Blocks", inward: "is blocked by", outward: "blocks" },
+            direction: "inward",
+            issue: {
+              id: "10006",
+              key: "EX-6",
+              summary: "Blocker",
+              status: { id: "1", name: "Open" },
+            },
+          },
+        ],
+      },
+    });
+    expect(requests[0]?.url).toBe(
+      `${base}/issue/EX-1?fields=summary%2Cstatus%2Cassignee%2Cdescription%2Clabels%2Cissuetype%2Cparent%2Cissuelinks`,
+    );
+  });
+
+  test("returns a long description in full and round-trips the plain text create sends", async () => {
+    const long = "x".repeat(40_000);
+    const written = "One\n\nTwo";
+    const { execute } = recordingExecutor((request) =>
+      Response.json({
+        id: "1",
+        key: request.url.includes("EX-2") ? "EX-2" : "EX-1",
+        fields: {
+          description: request.url.includes("EX-2")
+            ? doc(
+                para({ type: "text", text: "One" }),
+                { type: "paragraph" },
+                para({ type: "text", text: "Two" }),
+              )
+            : doc(para({ type: "text", text: long })),
+        },
+      }),
+    );
+    const read = async (issueKey: string) =>
+      (
+        (await structured(
+          await execute({
+            id: 21,
+            tool: writeTool("jira_get_issue"),
+            arguments: { issueKey },
+            credential,
+          }),
+        )) as { fields: { description: string } }
+      ).fields.description;
+
+    expect(await read("EX-1")).toBe(long);
+    expect(await read("EX-2")).toBe(written);
+  });
+
+  test("searches with requested fields and passes the page token through both ways", async () => {
+    const { execute, requests } = recordingExecutor((request) =>
+      Response.json({
+        issues: [
+          {
+            id: "10001",
+            key: "EX-1",
+            fields: {
+              summary: "S",
+              status: { id: "1", name: "Open" },
+              issuetype: { id: "2", name: "Task" },
+              labels: ["a"],
+              priority: { id: "3", name: "High", iconUrl: "drop" },
+            },
+          },
+        ],
+        ...(request.url.includes("nextPageToken")
+          ? { isLast: true }
+          : { nextPageToken: "page-2", isLast: false }),
+      }),
+    );
+
+    const first = await structured(
+      await execute({
+        id: 22,
+        tool: writeTool("jira_search_issues"),
+        arguments: { jql: "project = EX" },
+        credential,
+      }),
+    );
+    expect(first).toEqual({
+      issues: [
+        {
+          id: "10001",
+          key: "EX-1",
+          fields: {
+            summary: "S",
+            status: { id: "1", name: "Open" },
+            issuetype: { id: "2", name: "Task" },
+            labels: ["a"],
+          },
+        },
+      ],
+      nextPageToken: "page-2",
+    });
+
+    const second = await structured(
+      await execute({
+        id: 23,
+        tool: writeTool("jira_search_issues"),
+        arguments: { jql: "project = EX", fields: ["priority", "labels"], nextPageToken: "page-2" },
+        credential,
+      }),
+    );
+    expect(second).toEqual({
+      issues: [
+        {
+          id: "10001",
+          key: "EX-1",
+          fields: { priority: { id: "3", name: "High" }, labels: ["a"] },
+        },
+      ],
+    });
+    expect(requests.map((request) => request.url)).toEqual([
+      `${base}/search/jql?jql=project+%3D+EX&maxResults=25&fields=summary%2Cstatus%2Cassignee%2Cissuetype%2Clabels`,
+      `${base}/search/jql?jql=project+%3D+EX&maxResults=25&fields=priority%2Clabels&nextPageToken=page-2`,
+    ]);
+  });
+
+  test("creates an issue with labels and a parent, and replaces labels on update", async () => {
+    const { execute, requests } = recordingExecutor((request) =>
+      request.method === "POST"
+        ? Response.json({ id: "10007", key: "EX-7" }, { status: 201 })
+        : new Response(null, { status: 204 }),
+    );
+
+    expect(
+      await structured(
+        await execute({
+          id: 24,
+          tool: writeTool("jira_create_issue"),
+          arguments: {
+            projectKey: "EX",
+            issueType: "Bug",
+            summary: "Finding",
+            labels: ["finding", "run-42"],
+            parent: "EX-10",
+          },
+          credential,
+        }),
+      ),
+    ).toEqual({ id: "10007", key: "EX-7", url: "https://site.atlassian.net/browse/EX-7" });
+    expect(
+      await structured(
+        await execute({
+          id: 25,
+          tool: writeTool("jira_update_issue"),
+          arguments: { issueKey: "EX-7", labels: [] },
+          credential,
+        }),
+      ),
+    ).toEqual({ issueKey: "EX-7", updatedFields: ["labels"] });
+
+    expect(requests.map(({ method, url, body }) => ({ method, url, body }))).toEqual([
+      {
+        method: "POST",
+        url: `${base}/issue`,
+        body: {
+          fields: {
+            project: { key: "EX" },
+            issuetype: { name: "Bug" },
+            summary: "Finding",
+            labels: ["finding", "run-42"],
+            parent: { key: "EX-10" },
+          },
+        },
+      },
+      { method: "PUT", url: `${base}/issue/EX-7`, body: { fields: { labels: [] } } },
+    ]);
+  });
+
+  test("links issues, adds a deduplicated remote link, and reads issue types, fields and comments", async () => {
+    const { execute, requests } = recordingExecutor((request) => {
+      if (request.url.endsWith("/issueLink")) return new Response(null, { status: 201 });
+      if (request.url.endsWith("/remotelink")) {
+        return Response.json({ id: 9001, self: "drop" }, { status: 201 });
+      }
+      if (request.url.includes("/issuetypes/10002")) {
+        return Response.json({
+          startAt: 0,
+          maxResults: 50,
+          total: 2,
+          fields: [
+            {
+              fieldId: "summary",
+              key: "summary",
+              name: "Summary",
+              required: true,
+              schema: { type: "string", system: "summary" },
+              operations: "drop",
+            },
+            {
+              fieldId: "labels",
+              name: "Labels",
+              required: false,
+              schema: { type: "array", items: "string" },
+              allowedValues: "drop",
+            },
+          ],
+        });
+      }
+      if (request.url.includes("/issuetypes")) {
+        return Response.json({
+          startAt: 0,
+          maxResults: 50,
+          total: 1,
+          issueTypes: [
+            {
+              id: "10002",
+              name: "Bug",
+              description: "A problem",
+              subtask: false,
+              iconUrl: "drop",
+              self: "drop",
+            },
+          ],
+        });
+      }
+      return Response.json({
+        startAt: 0,
+        maxResults: 100,
+        total: 1,
+        comments: [
+          {
+            id: "30001",
+            self: "drop",
+            author: { accountId: "account-1", displayName: "Alice", emailAddress: "drop" },
+            body: doc(para(text("Still failing"))),
+            created: "2026-12-01T10:00:00.000+0000",
+            updated: "2026-12-01T10:00:00.000+0000",
+            jsdPublic: "drop",
+          },
+        ],
+      });
+    });
+
+    const calls: [string, Record<string, unknown>, unknown][] = [
+      [
+        "jira_create_issue_link",
+        { type: "Blocks", inwardIssue: "EX-1", outwardIssue: "10005" },
+        { type: "Blocks", inwardIssue: "EX-1", outwardIssue: "10005" },
+      ],
+      [
+        "jira_add_remote_link",
+        { issueKey: "EX-1", url: "https://git.example.test/pull/7", title: "Fix" },
+        { issueKey: "EX-1", remoteLinkId: 9001 },
+      ],
+      [
+        "jira_get_project_issue_types",
+        { projectKey: "EX" },
+        {
+          projectKey: "EX",
+          startAt: 0,
+          maxResults: 50,
+          total: 1,
+          issueTypes: [{ id: "10002", name: "Bug", description: "A problem", subtask: false }],
+        },
+      ],
+      [
+        "jira_get_project_issue_types",
+        { projectKey: "EX", issueTypeId: "10002", startAt: 50, maxResults: 200 },
+        {
+          projectKey: "EX",
+          issueTypeId: "10002",
+          startAt: 0,
+          maxResults: 50,
+          total: 2,
+          fields: [
+            { fieldId: "summary", name: "Summary", required: true, schema: { type: "string" } },
+            {
+              fieldId: "labels",
+              name: "Labels",
+              required: false,
+              schema: { type: "array", items: "string" },
+            },
+          ],
+        },
+      ],
+      [
+        "jira_list_comments",
+        { issueKey: "EX-1", startAt: 0, maxResults: 100 },
+        {
+          issueKey: "EX-1",
+          startAt: 0,
+          maxResults: 100,
+          total: 1,
+          comments: [
+            {
+              id: "30001",
+              author: { accountId: "account-1", displayName: "Alice" },
+              body: "Still failing",
+              created: "2026-12-01T10:00:00.000+0000",
+              updated: "2026-12-01T10:00:00.000+0000",
+            },
+          ],
+        },
+      ],
+    ];
+    for (const [name, args, expected] of calls) {
+      const response = await execute({
+        id: 26,
+        tool: writeTool(name),
+        arguments: args,
+        credential,
+      });
+      expect(await response.clone().text()).not.toContain("drop");
+      expect({ name, result: await structured(response) }).toEqual({ name, result: expected });
+    }
+
+    expect(requests.map(({ method, url, body }) => ({ method, url, body }))).toEqual([
+      {
+        method: "POST",
+        url: `${base}/issueLink`,
+        body: {
+          type: { name: "Blocks" },
+          inwardIssue: { key: "EX-1" },
+          outwardIssue: { id: "10005" },
+        },
+      },
+      {
+        method: "POST",
+        url: `${base}/issue/EX-1/remotelink`,
+        body: {
+          globalId: "https://git.example.test/pull/7",
+          object: { url: "https://git.example.test/pull/7", title: "Fix" },
+        },
+      },
+      { method: "GET", url: `${base}/issue/createmeta/EX/issuetypes`, body: undefined },
+      {
+        method: "GET",
+        url: `${base}/issue/createmeta/EX/issuetypes/10002?startAt=50&maxResults=200`,
+        body: undefined,
+      },
+      {
+        method: "GET",
+        url: `${base}/issue/EX-1/comment?orderBy=created&startAt=0&maxResults=100`,
+        body: undefined,
+      },
+    ]);
+  });
+
+  test("refuses out-of-shape arguments for the new and widened tools before any request", async () => {
+    let calls = 0;
+    const execute = createJiraRestToolExecutor(writeDescriptor, () => {
+      calls += 1;
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+    const refusals: [string, Record<string, unknown>][] = [
+      ["jira_get_issue", { issueKey: "EX-1", fields: ["summary"] }],
+      ["jira_search_issues", { jql: "project = EX", fields: "summary" }],
+      ["jira_search_issues", { jql: "project = EX", fields: [] }],
+      ["jira_search_issues", { jql: "project = EX", fields: ["summary", "customfield_10001"] }],
+      ["jira_search_issues", { jql: "project = EX", fields: ["summary", "summary"] }],
+      ["jira_search_issues", { jql: "project = EX", nextPageToken: 2 }],
+      ["jira_search_issues", { jql: "project = EX", nextPageToken: "" }],
+      [
+        "jira_create_issue",
+        { projectKey: "EX", issueType: "Task", summary: "S", labels: ["two words"] },
+      ],
+      ["jira_create_issue", { projectKey: "EX", issueType: "Task", summary: "S", labels: "one" }],
+      ["jira_create_issue", { projectKey: "EX", issueType: "Task", summary: "S", labels: [""] }],
+      ["jira_create_issue", { projectKey: "EX", issueType: "Task", summary: "S", parent: "../x" }],
+      ["jira_create_issue", { projectKey: "EX", issueType: "Task", summary: "S", assignee: "a1" }],
+      ["jira_update_issue", { issueKey: "EX-1", labels: [7] }],
+      ["jira_create_issue_link", { type: "Blocks", inwardIssue: "EX-1" }],
+      ["jira_create_issue_link", { type: " ", inwardIssue: "EX-1", outwardIssue: "EX-2" }],
+      ["jira_create_issue_link", { type: "Blocks", inwardIssue: "EX-1/..", outwardIssue: "EX-2" }],
+      [
+        "jira_create_issue_link",
+        { type: "Blocks", inwardIssue: "EX-1", outwardIssue: "EX-2", comment: "x" },
+      ],
+      [
+        "jira_add_remote_link",
+        { issueKey: "EX-1", url: "http://git.example.test/pull/7", title: "Fix" },
+      ],
+      ["jira_add_remote_link", { issueKey: "EX-1", url: "not a url", title: "Fix" }],
+      ["jira_add_remote_link", { issueKey: "EX-1", url: "https://git.example.test/pull/7" }],
+      [
+        "jira_add_remote_link",
+        { issueKey: "EX-1", url: "https://x.test", title: "T", globalId: "x" },
+      ],
+      ["jira_get_project_issue_types", { projectKey: "ex" }],
+      ["jira_get_project_issue_types", { projectKey: "EX", issueTypeId: "Bug" }],
+      ["jira_get_project_issue_types", { projectKey: "EX", maxResults: 0 }],
+      ["jira_get_project_issue_types", { projectKey: "EX", startAt: -1 }],
+      ["jira_list_comments", { issueKey: "EX-1", maxResults: 1.5 }],
+      ["jira_list_comments", { issueKey: "EX-1", startAt: "0" }],
+      ["jira_list_comments", { issueKey: "EX-1", orderBy: "-created" }],
+    ];
+    for (const [name, args] of refusals) {
+      const response = await execute({
+        id: 27,
+        tool: writeTool(name),
+        arguments: args,
+        credential,
+      });
+      expect({ name, args, result: await structured(response) }).toEqual({
+        name,
+        args,
+        result: { error: "invalid_arguments", message: "Invalid tool arguments" },
+      });
+    }
+    expect(calls).toBe(0);
+  });
+});
+
+test("ships the new read tools in both Jira presets and the new writes only in read-write", () => {
+  const names = (preset: string) =>
+    loadGenericToolCatalog(`servers/generic-wrapper/catalog/jira/${preset}.yaml`, "jira").tools.map(
+      (entry) => `${entry.exposedName}:${entry.grants.actionClass}`,
+    );
+  const reads = [
+    "jira_get_current_user:read",
+    "jira_search_issues:read",
+    "jira_get_issue:read",
+    "jira_get_project_issue_types:read",
+    "jira_list_comments:read",
+  ];
+  expect(names("read-only").sort()).toEqual([...reads].sort());
+  expect(names("read-write").sort()).toEqual(
+    [
+      ...reads,
+      "jira_list_transitions:read",
+      "jira_create_issue:write",
+      "jira_add_comment:write",
+      "jira_transition_issue:write",
+      "jira_update_issue:write",
+      "jira_assign_issue:write",
+      "jira_create_issue_link:write",
+      "jira_add_remote_link:write",
+    ].sort(),
+  );
 });
 
 test("serves both shipped Jira REST catalogs and no other", () => {

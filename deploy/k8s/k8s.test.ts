@@ -1558,6 +1558,8 @@ describe("Kubernetes production chart", () => {
       "jira_get_current_user",
       "jira_search_issues",
       "jira_get_issue",
+      "jira_get_project_issue_types",
+      "jira_list_comments",
     ]);
     expect(config).not.toContain("jira:agent-interface");
     expect(data).not.toHaveProperty("catalog.yaml");
@@ -1687,12 +1689,16 @@ describe("Kubernetes production chart", () => {
       "jira_get_current_user:read",
       "jira_search_issues:read",
       "jira_get_issue:read",
+      "jira_get_project_issue_types:read",
+      "jira_list_comments:read",
       "jira_list_transitions:read",
       "jira_create_issue:write",
       "jira_add_comment:write",
       "jira_transition_issue:write",
       "jira_update_issue:write",
       "jira_assign_issue:write",
+      "jira_create_issue_link:write",
+      "jira_add_remote_link:write",
     ]);
     expect(rendered).not.toContain("jira:agent-interface");
     expect(data).not.toHaveProperty("catalog.yaml");

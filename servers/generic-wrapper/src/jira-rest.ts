@@ -12,8 +12,40 @@ const JIRA_ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,63}-[1-9][0-9]{0,17}$/;
 const JIRA_PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,63}$/;
 const JIRA_TRANSITION_ID = /^[1-9][0-9]{0,17}$/;
 const JIRA_ACCOUNT_ID = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/;
+const JIRA_ISSUE_TYPE_ID = /^[1-9][0-9]{0,17}$/;
+const JIRA_LABEL = /^\S+$/;
 const JIRA_TEXT_LIMIT = 32_000;
 const JIRA_SUMMARY_LIMIT = 255;
+/** Issue fields the wrapper knows how to project; nothing else is ever requested or returned. */
+const JIRA_ISSUE_FIELDS = [
+  "summary",
+  "status",
+  "assignee",
+  "issuetype",
+  "labels",
+  "parent",
+  "priority",
+  "description",
+  "issuelinks",
+] as const;
+type JiraIssueField = (typeof JIRA_ISSUE_FIELDS)[number];
+const JIRA_GET_ISSUE_FIELDS: readonly JiraIssueField[] = [
+  "summary",
+  "status",
+  "assignee",
+  "description",
+  "labels",
+  "issuetype",
+  "parent",
+  "issuelinks",
+];
+const JIRA_SEARCH_DEFAULT_FIELDS: readonly JiraIssueField[] = [
+  "summary",
+  "status",
+  "assignee",
+  "issuetype",
+  "labels",
+];
 
 /** Catalogs whose tools this executor serves directly against Jira Cloud REST v3. */
 export const JIRA_REST_CATALOG_IDS: ReadonlySet<string> = new Set([
@@ -91,7 +123,9 @@ export function createJiraRestToolExecutor(
       errorClass = jiraErrorClass(response);
       if (!response.ok) return sanitizedFailure(response);
       errorClass = "invalid_response";
-      const body: unknown = response.status === 204 ? null : await response.json();
+      // Some writes, such as creating an issue link, answer 201 with no body.
+      const responseText = response.status === 204 ? "" : await response.text();
+      const body: unknown = responseText ? JSON.parse(responseText) : null;
       const result = target.result(body);
       errorClass = "none";
       return Response.json({
@@ -145,15 +179,22 @@ function jiraTarget(
       result: (body) => pick(record(body), ["accountId", "displayName", "emailAddress", "active"]),
     };
   }
-  if (name === "searchJiraIssuesUsingJql" && exactKeys(args, ["jql", "maxResults"])) {
+  if (
+    name === "searchJiraIssuesUsingJql" &&
+    exactKeys(args, ["jql", "maxResults", "fields", "nextPageToken"])
+  ) {
     const jql = boundedString(args.jql, 4_000);
     const maxResults = args.maxResults ?? 25;
+    const fields = issueFieldsArgument(args.fields);
+    const nextPageToken = args.nextPageToken;
     if (
       !jql ||
       typeof maxResults !== "number" ||
       !Number.isInteger(maxResults) ||
       maxResults < 1 ||
-      maxResults > 50
+      maxResults > 50 ||
+      !fields ||
+      (nextPageToken !== undefined && (typeof nextPageToken !== "string" || !nextPageToken))
     ) {
       return invalidArguments(id);
     }
@@ -166,11 +207,18 @@ function jiraTarget(
         withSearch(new URL(`${base}/search/jql`), {
           jql,
           maxResults: String(maxResults),
-          fields: "summary,status,assignee",
+          fields: fields.join(","),
+          ...(nextPageToken === undefined ? {} : { nextPageToken }),
         }),
       result: (body) => {
-        const issues = record(body).issues;
-        return { issues: Array.isArray(issues) ? issues.map(trimIssue) : [] };
+        const page = record(body);
+        const issues = page.issues;
+        return {
+          issues: Array.isArray(issues) ? issues.map((issue) => projectIssue(issue, fields)) : [],
+          ...(typeof page.nextPageToken === "string" && page.nextPageToken
+            ? { nextPageToken: page.nextPageToken }
+            : {}),
+        };
       },
     };
   }
@@ -181,9 +229,9 @@ function jiraTarget(
       method: "GET",
       url: (base) =>
         withSearch(new URL(`${base}/issue/${encodeURIComponent(issueKey)}`), {
-          fields: "summary,status,assignee",
+          fields: JIRA_GET_ISSUE_FIELDS.join(","),
         }),
-      result: trimIssue,
+      result: (body) => projectIssue(body, JIRA_GET_ISSUE_FIELDS),
     };
   }
   if (name === "listJiraIssueTransitions" && exactKeys(args, ["issueKey"])) {
@@ -210,16 +258,19 @@ function jiraTarget(
   }
   if (
     name === "createJiraIssue" &&
-    exactKeys(args, ["projectKey", "issueType", "summary", "description"])
+    exactKeys(args, ["projectKey", "issueType", "summary", "description", "labels", "parent"])
   ) {
     const projectKey = boundedString(args.projectKey, 64);
     const issueType = boundedString(args.issueType, 255);
     const summary = boundedString(args.summary, JIRA_SUMMARY_LIMIT);
     const description = optionalText(args.description);
+    const labels = optionalLabels(args.labels);
+    const parent = args.parent === undefined ? undefined : issueKeyArgument(args.parent);
     if (!projectKey || !JIRA_PROJECT_KEY.test(projectKey) || !issueType || !summary) {
       return invalidArguments(id);
     }
-    if (description === null) return invalidArguments(id);
+    if (description === null || labels === null) return invalidArguments(id);
+    if (args.parent !== undefined && parent === undefined) return invalidArguments(id);
     return {
       method: "POST",
       url: (base) => new URL(`${base}/issue`),
@@ -229,6 +280,8 @@ function jiraTarget(
           issuetype: { name: issueType },
           summary,
           ...(description === undefined ? {} : { description: plainTextDocument(description) }),
+          ...(labels === undefined ? {} : { labels }),
+          ...(parent === undefined ? {} : { parent: issueReference(parent) }),
         },
       },
       result: (body) => {
@@ -266,18 +319,23 @@ function jiraTarget(
       result: () => ({ issueKey, transitionId }),
     };
   }
-  if (name === "editJiraIssue" && exactKeys(args, ["issueKey", "summary", "description"])) {
+  if (
+    name === "editJiraIssue" &&
+    exactKeys(args, ["issueKey", "summary", "description", "labels"])
+  ) {
     const issueKey = issueKeyArgument(args.issueKey);
     const summary =
       args.summary === undefined ? undefined : boundedString(args.summary, JIRA_SUMMARY_LIMIT);
     const description = optionalText(args.description);
+    const labels = optionalLabels(args.labels);
     const invalidSummary = args.summary !== undefined && summary === undefined;
-    if (!issueKey || invalidSummary || description === null) {
+    if (!issueKey || invalidSummary || description === null || labels === null) {
       return invalidArguments(id);
     }
     const fields: Record<string, unknown> = {};
     if (summary !== undefined) fields.summary = summary;
     if (description !== undefined) fields.description = plainTextDocument(description);
+    if (labels !== undefined) fields.labels = labels;
     const updatedFields = Object.keys(fields);
     if (updatedFields.length === 0) return invalidArguments(id);
     return {
@@ -303,7 +361,184 @@ function jiraTarget(
       result: () => ({ issueKey, accountId }),
     };
   }
+  if (name === "createJiraIssueLink" && exactKeys(args, ["type", "inwardIssue", "outwardIssue"])) {
+    const type = boundedString(args.type, 255);
+    const inwardIssue = issueKeyArgument(args.inwardIssue);
+    const outwardIssue = issueKeyArgument(args.outwardIssue);
+    if (!type || !inwardIssue || !outwardIssue) return invalidArguments(id);
+    return {
+      method: "POST",
+      url: (base) => new URL(`${base}/issueLink`),
+      body: {
+        type: { name: type },
+        inwardIssue: issueReference(inwardIssue),
+        outwardIssue: issueReference(outwardIssue),
+      },
+      result: () => ({ type, inwardIssue, outwardIssue }),
+    };
+  }
+  if (name === "addJiraIssueRemoteLink" && exactKeys(args, ["issueKey", "url", "title"])) {
+    const issueKey = issueKeyArgument(args.issueKey);
+    const url = httpsUrlArgument(args.url);
+    const title = typeof args.title === "string" && args.title.trim() ? args.title : undefined;
+    if (!issueKey || !url || !title) return invalidArguments(id);
+    return {
+      method: "POST",
+      url: (base) => new URL(`${base}/issue/${encodeURIComponent(issueKey)}/remotelink`),
+      // The URL is the global ID, so adding the same link again updates it instead of duplicating it.
+      body: { globalId: url, object: { url, title } },
+      result: (body) => {
+        const remoteLinkId = record(body).id;
+        return { issueKey, ...(remoteLinkId === undefined ? {} : { remoteLinkId }) };
+      },
+    };
+  }
+  if (
+    name === "getJiraProjectIssueTypes" &&
+    exactKeys(args, ["projectKey", "issueTypeId", "startAt", "maxResults"])
+  ) {
+    const projectKey = boundedString(args.projectKey, 64);
+    const issueTypeId = args.issueTypeId;
+    const page = pageArguments(args);
+    if (
+      !projectKey ||
+      !JIRA_PROJECT_KEY.test(projectKey) ||
+      (issueTypeId !== undefined &&
+        (typeof issueTypeId !== "string" || !JIRA_ISSUE_TYPE_ID.test(issueTypeId))) ||
+      !page
+    ) {
+      return invalidArguments(id);
+    }
+    const path = `${encodeURIComponent(projectKey)}/issuetypes${
+      issueTypeId === undefined ? "" : `/${encodeURIComponent(issueTypeId)}`
+    }`;
+    return {
+      method: "GET",
+      url: (base) => withSearch(new URL(`${base}/issue/createmeta/${path}`), page),
+      result: (body) => {
+        const response = record(body);
+        const paging = pick(response, ["startAt", "maxResults", "total"]);
+        if (issueTypeId === undefined) {
+          const issueTypes = response.issueTypes;
+          return {
+            projectKey,
+            ...paging,
+            issueTypes: Array.isArray(issueTypes)
+              ? issueTypes.map((value) =>
+                  pick(record(value), ["id", "name", "description", "subtask"]),
+                )
+              : [],
+          };
+        }
+        const fields = Array.isArray(response.fields) ? response.fields : response.results;
+        return {
+          projectKey,
+          issueTypeId,
+          ...paging,
+          fields: Array.isArray(fields)
+            ? fields.map((value) => {
+                const field = record(value);
+                return {
+                  ...(field.fieldId === undefined
+                    ? pick(field, ["key"])
+                    : pick(field, ["fieldId"])),
+                  ...pick(field, ["name", "required"]),
+                  ...(field.schema === undefined
+                    ? {}
+                    : { schema: pick(record(field.schema), ["type", "items"]) }),
+                };
+              })
+            : [],
+        };
+      },
+    };
+  }
+  if (name === "listJiraIssueComments" && exactKeys(args, ["issueKey", "startAt", "maxResults"])) {
+    const issueKey = issueKeyArgument(args.issueKey);
+    const page = pageArguments(args);
+    if (!issueKey || !page) return invalidArguments(id);
+    return {
+      method: "GET",
+      url: (base) =>
+        withSearch(new URL(`${base}/issue/${encodeURIComponent(issueKey)}/comment`), {
+          orderBy: "created",
+          ...page,
+        }),
+      result: (body) => {
+        const response = record(body);
+        const comments = response.comments;
+        return {
+          issueKey,
+          ...pick(response, ["startAt", "maxResults", "total"]),
+          comments: Array.isArray(comments)
+            ? comments.map((value) => {
+                const comment = record(value);
+                return {
+                  ...pick(comment, ["id"]),
+                  ...(comment.author === undefined
+                    ? {}
+                    : { author: pick(record(comment.author), ["accountId", "displayName"]) }),
+                  ...(comment.body === undefined ? {} : { body: plainText(comment.body) }),
+                  ...pick(comment, ["created", "updated"]),
+                };
+              })
+            : [],
+        };
+      },
+    };
+  }
   return invalidArguments(id);
+}
+
+function issueFieldsArgument(value: unknown): readonly JiraIssueField[] | undefined {
+  if (value === undefined) return JIRA_SEARCH_DEFAULT_FIELDS;
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    new Set(value).size !== value.length ||
+    !value.every((field) => (JIRA_ISSUE_FIELDS as readonly unknown[]).includes(field))
+  ) {
+    return undefined;
+  }
+  return value as JiraIssueField[];
+}
+
+/** undefined when absent, null when present but not a list of labels without whitespace. */
+function optionalLabels(value: unknown): string[] | undefined | null {
+  if (value === undefined) return undefined;
+  return Array.isArray(value) &&
+    value.every((label) => typeof label === "string" && JIRA_LABEL.test(label))
+    ? (value as string[])
+    : null;
+}
+
+/** Optional startAt and maxResults passed to Jira as given; Jira enforces its own page limits. */
+function pageArguments(args: Record<string, unknown>): Record<string, string> | undefined {
+  const page: Record<string, string> = {};
+  for (const [key, minimum] of [
+    ["startAt", 0],
+    ["maxResults", 1],
+  ] as const) {
+    const value = args[key];
+    if (value === undefined) continue;
+    if (typeof value !== "number" || !Number.isInteger(value) || value < minimum) return undefined;
+    page[key] = String(value);
+  }
+  return page;
+}
+
+function issueReference(issue: string): Record<string, string> {
+  return JIRA_ISSUE_KEY.test(issue) ? { key: issue } : { id: issue };
+}
+
+function httpsUrlArgument(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function issueKeyArgument(value: unknown): string | undefined {
@@ -366,24 +601,114 @@ function sanitizedFailure(response: Response): Response {
   return new Response(null, { status: response.status, headers });
 }
 
-function trimIssue(value: unknown): Record<string, unknown> {
+/** Projects only the requested issue fields, each to its fixed shape. */
+function projectIssue(value: unknown, wanted: readonly JiraIssueField[]): Record<string, unknown> {
+  const issue = record(value);
+  const fields = record(issue.fields);
+  const projected: Record<string, unknown> = {};
+  for (const field of wanted) {
+    if (fields[field] === undefined) continue;
+    projected[field] = projectIssueField(field, fields[field]);
+  }
+  return { ...pick(issue, ["id", "key"]), fields: projected };
+}
+
+function projectIssueField(field: JiraIssueField, value: unknown): unknown {
+  switch (field) {
+    case "summary":
+      return value;
+    case "status":
+    case "issuetype":
+    case "priority":
+      return pick(record(value), ["id", "name"]);
+    case "assignee":
+      return value === null ? null : pick(record(value), ["accountId", "displayName"]);
+    case "labels":
+      return Array.isArray(value) ? value.filter((label) => typeof label === "string") : [];
+    case "description":
+      return value === null ? null : plainText(value);
+    case "parent":
+      return value === null ? null : linkedIssue(value);
+    case "issuelinks":
+      return Array.isArray(value)
+        ? value.map((entry) => {
+            const link = record(entry);
+            const outward = link.outwardIssue !== undefined;
+            return {
+              ...pick(link, ["id"]),
+              type: pick(record(link.type), ["name", "inward", "outward"]),
+              direction: outward ? "outward" : "inward",
+              issue: linkedIssue(outward ? link.outwardIssue : link.inwardIssue),
+            };
+          })
+        : [];
+  }
+}
+
+function linkedIssue(value: unknown): Record<string, unknown> {
   const issue = record(value);
   const fields = record(issue.fields);
   return {
     ...pick(issue, ["id", "key"]),
-    fields: {
-      ...pick(fields, ["summary"]),
-      status: pick(record(fields.status), ["id", "name"]),
-      ...(fields.assignee === undefined
-        ? {}
-        : {
-            assignee:
-              fields.assignee === null
-                ? null
-                : pick(record(fields.assignee), ["accountId", "displayName"]),
-          }),
-    },
+    ...pick(fields, ["summary"]),
+    ...(fields.status === undefined ? {} : { status: pick(record(fields.status), ["id", "name"]) }),
   };
+}
+
+const ADF_BLOCK_CONTAINERS = new Set([
+  "doc",
+  "blockquote",
+  "listItem",
+  "panel",
+  "expand",
+  "nestedExpand",
+  "layoutSection",
+  "layoutColumn",
+  "tableCell",
+  "tableHeader",
+]);
+
+/**
+ * Plain text from an Atlassian document: one line per block, as create and update write it.
+ * The full text is returned; nothing is truncated.
+ */
+function plainText(value: unknown): string {
+  const node = record(value);
+  const attrs = record(node.attrs);
+  const children = Array.isArray(node.content) ? node.content : [];
+  switch (node.type) {
+    case "text":
+      return typeof node.text === "string" ? node.text : "";
+    case "hardBreak":
+      return "\n";
+    case "mention":
+    case "emoji":
+      return typeof attrs.text === "string"
+        ? attrs.text
+        : typeof attrs.shortName === "string"
+          ? attrs.shortName
+          : "";
+    case "inlineCard":
+    case "blockCard":
+    case "embedCard":
+      return typeof attrs.url === "string" ? attrs.url : "";
+    case "bulletList":
+      return children.map((child) => `- ${plainText(child)}`).join("\n");
+    case "orderedList": {
+      const start = typeof attrs.order === "number" ? attrs.order : 1;
+      return children
+        .map((child, index) => `${String(start + index)}. ${plainText(child)}`)
+        .join("\n");
+    }
+    case "table":
+      return children.map(plainText).join("\n");
+    case "tableRow":
+      return children.map(plainText).join(" | ");
+    default:
+      return typeof node.type === "string" && ADF_BLOCK_CONTAINERS.has(node.type)
+        ? children.map(plainText).join("\n")
+        : children.map(plainText).join("");
+  }
 }
 
 function pick(value: Record<string, unknown>, keys: string[]): Record<string, unknown> {
