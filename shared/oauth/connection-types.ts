@@ -37,7 +37,7 @@ export type ProviderRevocationResult =
 
 export type RevocationState = "none" | "pending" | "complete" | "permanent_failure";
 
-export type ProviderConnectionAction = "disconnect";
+export type ProviderConnectionAction = "start" | "disconnect";
 
 export interface ProviderConnectionCapabilities {
   interactiveAuthorization: boolean;
@@ -153,7 +153,10 @@ export interface CompleteAuthorizationRequest {
 export interface DownstreamConnectionAdapter {
   readonly providerId: OAuthProvider;
   readonly capabilities: ProviderConnectionCapabilities;
-  /** Provider-specific lifecycle actions that clients may offer. */
+  /**
+   * Lifecycle actions this provider supports. Each status offers only the ones that fit the
+   * connection state: `start` while not connected, `disconnect` while a credential is held.
+   */
   readonly statusActions?: readonly ProviderConnectionAction[];
   hasRequiredScopes?(granted: string[], required: string[]): boolean;
   startAuthorization?(request: StartAuthorizationRequest): Promise<AuthorizationContinuation>;
