@@ -41,7 +41,7 @@ describe("Kubernetes production chart", () => {
     ]);
 
     expect(manifestGoldenDigest(rendered)).toBe(
-      "699aafd3916f3deaf29f61d5aad75f92aef7d40dacdccbae85012f582334d2dd",
+      "d4cabb6a650004c33647fa71fb36a66be519d4bd1d3a988af00e5e664759cff0",
     );
   });
 

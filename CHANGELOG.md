@@ -8,6 +8,8 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-03
+
 ### Added
 
 - Jira `jira_get_project_issue_types` and `jira_list_comments` read tools in both `jira-read-only`
@@ -1206,7 +1208,8 @@ Tagged but never published; use 0.8.5, which contains these changes.
 - Generated Google Workspace `gws_*` tool catalog with curated default service families.
 - Optional Google Workspace YAML policy file and external OPA policy integration.
 
-[Unreleased]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.7...HEAD
+[Unreleased]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.8...HEAD
+[0.8.8]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.7...v0.8.8
 [0.8.7]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.4...v0.8.5
