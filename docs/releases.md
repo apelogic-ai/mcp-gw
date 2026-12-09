@@ -19,7 +19,26 @@ release:
   corrections. Before 1.0, a narrowly scoped security hardening may also ship in a patch when its
   operator impact and opt-out are explicit in the upgrade notes.
 
-The current public release line is `v0.8.8`.
+The current public release line is `v0.8.9`.
+
+### 0.8.9 upgrade notes
+
+Generic-wrapper release. Only the generic wrapper image changes, in its Jira Cloud REST tools, its
+catalogs and its OAuth status tool; every other image changes only its package version. The chart
+changes only its version and image tags.
+
+- **Behavior change:** `jira_create_issue` and `jira_update_issue` now read the description as Markdown
+  and send it to Jira as rich text (headings, bold, italic, inline code, links, lists, fenced code,
+  block quotes, rules and simple tables). Text without Markdown is written as before. A caller that
+  sends text with literal Markdown characters, or writes back a description it read with
+  `jira_get_issue` (which returns plain text, not Markdown), must pass `descriptionFormat: "text"`.
+- `jira_create_issue` and `jira_update_issue` take `fixVersions`, a list of version names;
+  `jira_get_issue` returns it, and `jira_search_issues` returns it when `fields` asks for it.
+- OAuth status tools of generic wrappers, such as `jira_oauth_status`, offer only the actions that
+  fit the connection state.
+- No tool is added or removed and OAuth scopes are unchanged, so policies and Task tool tuples need
+  no change and users don't need to connect again.
+- Release compatibility: **no migration and no new required value**.
 
 ### 0.8.8 upgrade notes
 

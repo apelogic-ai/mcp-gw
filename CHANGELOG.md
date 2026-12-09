@@ -8,6 +8,8 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+## [0.8.9] - 2026-12-09
+
 ### Added
 
 - Jira tools read and write fix versions. `jira_create_issue` and `jira_update_issue` accept
@@ -1233,7 +1235,8 @@ Tagged but never published; use 0.8.5, which contains these changes.
 - Generated Google Workspace `gws_*` tool catalog with curated default service families.
 - Optional Google Workspace YAML policy file and external OPA policy integration.
 
-[Unreleased]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.8...HEAD
+[Unreleased]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.9...HEAD
+[0.8.9]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.8...v0.8.9
 [0.8.8]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.7...v0.8.8
 [0.8.7]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.5...v0.8.6
