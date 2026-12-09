@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { digestArgs, type AuditEvent, type AuditSink } from "../../../shared/audit/audit";
 import {
   classifyHop1ValidationFailure,
@@ -27,6 +25,7 @@ import {
   type GenericToolSource,
   type GenericWrapperDescriptor,
 } from "./descriptor";
+import { createSessionIds, type SessionIds } from "./session-id";
 import type { GenericUpstreamTransport } from "./transport";
 
 type JsonRpcId = string | number | null;
@@ -53,6 +52,11 @@ export interface CreateGenericMcpProxyHandlerOptions {
     credential: string,
   ): Promise<"valid" | "invalid" | "unavailable">;
   transport: GenericUpstreamTransport;
+  /**
+   * Issues and verifies session ids. Give one built from a secret that survives a restart to let
+   * callers resume their sessions afterwards; the default verifies in this process only.
+   */
+  sessionIds?: SessionIds;
   executeJiraRestTool?: JiraRestToolExecutor;
   policy?: ToolPolicy;
   audit?: AuditSink;
@@ -74,6 +78,7 @@ export function createGenericMcpProxyHandler(
 ): (request: Request) => Promise<Response> {
   const policy = options.policy ?? new AllowAllPolicy();
   const toolsByName = new Map(options.catalog.tools.map((tool) => [tool.exposedName, tool]));
+  const sessionIds = options.sessionIds ?? createSessionIds({ wrapper: options.descriptor.name });
 
   return async (request) => {
     if (new URL(request.url).pathname !== "/mcp") return mcpError(null, -32601, "Not found", 404);
@@ -96,7 +101,14 @@ export function createGenericMcpProxyHandler(
     );
 
     if (request.method === "DELETE") {
-      const invalidSession = validateRequestSession(options.transport, request, identity);
+      // Closing a session this process does not hold resumes nothing.
+      const invalidSession = validateRequestSession(options.transport, request, identity, {
+        id: null,
+        method: "DELETE",
+        wrapper: options.descriptor.name,
+        sessionIds,
+        resume: false,
+      });
       if (invalidSession) return invalidSession;
       let credential: GenericUpstreamCredential | null = null;
       try {
@@ -120,7 +132,12 @@ export function createGenericMcpProxyHandler(
       if (options.descriptor.upstream.transport !== "http") {
         return mcpError(null, -32600, "Streaming GET is unavailable for a stdio upstream", 405);
       }
-      const invalidSession = validateRequestSession(options.transport, request, identity);
+      const invalidSession = validateRequestSession(options.transport, request, identity, {
+        id: null,
+        method: "GET",
+        wrapper: options.descriptor.name,
+        sessionIds,
+      });
       if (invalidSession) return invalidSession;
       try {
         const credential = await options.resolveCredential({ identity, hop1Token, scopes: [] });
@@ -145,7 +162,7 @@ export function createGenericMcpProxyHandler(
     const message = parseJsonRpcMessage(body);
     if (!message) return mcpError(null, -32700, "Parse error");
     if (message.method === "initialize") {
-      const sessionId = randomUUID();
+      const sessionId = sessionIds.issue(principalKey(identity));
       try {
         options.transport.issueSession({ id: sessionId, principalKey: principalKey(identity) });
       } catch {
@@ -167,7 +184,12 @@ export function createGenericMcpProxyHandler(
       );
     }
     if (message.method === "notifications/initialized") {
-      const invalidSession = validateRequestSession(options.transport, request, identity);
+      const invalidSession = validateRequestSession(options.transport, request, identity, {
+        id: message.id,
+        method: message.method,
+        wrapper: options.descriptor.name,
+        sessionIds,
+      });
       if (invalidSession) return invalidSession;
       return new Response(null, { status: 202 });
     }
@@ -177,7 +199,12 @@ export function createGenericMcpProxyHandler(
       // session must be validated first, as the live-catalog path already does.
       let resolved: GenericUpstreamCredential | null | undefined;
       if (options.descriptor.hideToolsUntilConnected || isLiveToolCatalog(options.catalog)) {
-        const invalidSession = validateRequestSession(options.transport, request, identity);
+        const invalidSession = validateRequestSession(options.transport, request, identity, {
+          id: message.id,
+          method: message.method,
+          wrapper: options.descriptor.name,
+          sessionIds,
+        });
         if (invalidSession) return invalidSession;
       }
       if (options.descriptor.hideToolsUntilConnected) {
@@ -232,7 +259,12 @@ export function createGenericMcpProxyHandler(
     if (message.method !== "tools/call") {
       return mcpError(message.id, -32601, `Unsupported MCP method: ${message.method}`);
     }
-    const invalidSession = validateRequestSession(options.transport, request, identity);
+    const invalidSession = validateRequestSession(options.transport, request, identity, {
+      id: message.id,
+      method: message.method,
+      wrapper: options.descriptor.name,
+      sessionIds,
+    });
     if (invalidSession) return invalidSession;
 
     const started = Date.now();
@@ -1002,19 +1034,56 @@ function unauthorized(message: string, challenge = 'Bearer error="invalid_token"
   return response;
 }
 
+/**
+ * Checks the session a request names and answers at once when it can't be used. The error carries
+ * the request's own id (null only when the request has none, as a notification) and an HTTP status
+ * a client or gateway acts on: 404 for a session that is unknown, expired or not the caller's, so
+ * the client starts a new one, and 400 when no session id was sent.
+ *
+ * A session this process does not hold, as after a restart, is resumed only when its id verifies
+ * as issued by this wrapper to this caller (see session-id.ts); an id a caller made up never does.
+ * A resumption is logged in one line naming the wrapper and the MCP method, never a token, a
+ * credential, the id or any content.
+ */
 function validateRequestSession(
   transport: GenericUpstreamTransport,
   request: Request,
   identity: Hop1Identity,
+  context: {
+    id: JsonRpcId | undefined;
+    method: string;
+    wrapper: string;
+    sessionIds: SessionIds;
+    resume?: boolean;
+  },
 ): Response | undefined {
-  const sessionId = request.headers.get("mcp-session-id")?.trim();
-  if (!sessionId) return mcpError(null, -32000, "MCP session ID is required");
+  const id = context.id ?? null;
+  const sessionId = request.headers.get("mcp-session-id") ?? "";
+  if (sessionId.trim() === "") return mcpError(id, -32000, "MCP session ID is required", 400);
+  const principal = principalKey(identity);
   try {
-    transport.assertSession(sessionId, principalKey(identity));
+    transport.assertSession(sessionId, principal);
     return undefined;
   } catch {
-    return mcpError(null, -32000, "MCP session expired; re-initialize");
+    // Not held by this process for this caller: resume it if it is provably the caller's.
   }
+  try {
+    if (
+      context.resume !== false &&
+      transport.resumeSession &&
+      context.sessionIds.verify(sessionId, principal)
+    ) {
+      if (transport.resumeSession({ id: sessionId, principalKey: principal }) === "resumed") {
+        console.info(
+          `generic_mcp_session_resumed wrapper=${context.wrapper} method=${context.method} reason=not_held`,
+        );
+      }
+      return undefined;
+    }
+  } catch {
+    // Another caller holds it, or no session can be issued.
+  }
+  return mcpError(id, -32000, "MCP session expired; re-initialize", 404);
 }
 
 function mcpResult(id: JsonRpcId, result: unknown): Response {
