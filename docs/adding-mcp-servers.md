@@ -362,7 +362,36 @@ own image wins, and the shared image must be pinned by digest whenever an entry
 uses it.
 The wrapper issues opaque MCP session IDs, binds them to the immutable HOP-1
 principal, rejects caller-invented session IDs, and reaps idle sessions on a
-timer. Optional per-wrapper limits are explicit:
+timer. A session that cannot be used (unknown, expired, another caller's, or an
+ID the wrapper did not issue) is answered at once with HTTP 404 and a JSON-RPC
+error that carries the request's own ID, so a client starts a new session
+instead of waiting; a request without a session ID gets HTTP 400.
+
+Sessions are kept in memory, so a wrapper restart (an upgrade, a node drain, a
+crash) empties them. What a client sees then depends on the wrapper:
+
+- **Per-user OAuth wrappers** (`credential.mode: per_user_oauth`) resume the
+  session. Each session ID is signed with a key derived from the wrapper's token
+  encryption key (`credential.encryptionKeyEnv`), together with the wrapper's
+  name and the caller's principal. After a restart the wrapper recomputes that
+  signature for the caller who presents the ID and, only if it matches, opens a
+  new, empty session under the same ID: a new upstream session under the
+  caller's own credential, counted against the same limits and idle expiry.
+  Nothing from the earlier session is kept, and nothing is sent twice. Another
+  caller's ID, a made-up ID, and an ID issued by another wrapper do not match
+  and are refused. Each resumption logs one line,
+  `generic_mcp_session_resumed wrapper=<name> method=<MCP method>`.
+- **Other wrappers** (`none`, `static_secret`, `token_exchange`) have no secret
+  that outlives the process, so they sign with a key made at start. Sessions
+  from before a restart are refused with the 404 above and clients reconnect.
+
+Operators should know two things. The first restart after upgrading from a
+version that did not sign session IDs refuses the old IDs once, for every
+wrapper; clients reconnect, and later restarts of OAuth wrappers are
+transparent. And changing the token encryption key ends resumption of the
+sessions issued under the old key: they are refused once and clients reconnect.
+
+Optional per-wrapper limits are explicit:
 
 ```yaml
 sessions:

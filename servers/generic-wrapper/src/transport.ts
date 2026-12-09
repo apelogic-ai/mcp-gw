@@ -13,6 +13,17 @@ export interface GenericUpstreamRequest {
 export interface GenericUpstreamTransport {
   issueSession(session: { id: string; principalKey: string }): void;
   assertSession(sessionId: string, principalKey: string): void;
+  /**
+   * Continues a session whose id the caller has already been shown to own. A session this process
+   * holds is "known" when it belongs to the caller. One it does not hold, as after a restart, is
+   * "resumed": a new, empty session is issued under that id to the caller, within the same limits
+   * as any new session. It carries nothing from before. Throws when the id belongs to another
+   * caller or no session can be issued.
+   *
+   * The caller of this method must first verify that the wrapper issued the id to this principal
+   * (see session-id.ts); the transport does not.
+   */
+  resumeSession?(session: { id: string; principalKey: string }): "known" | "resumed";
   send(request: GenericUpstreamRequest): Promise<Response>;
   close?(request: GenericUpstreamRequest): Promise<Response | undefined>;
 }
@@ -95,6 +106,15 @@ export function createHttpUpstreamTransport(
     },
     assertSession(sessionId, principalKey) {
       assertIssuedSession(sessions, sessionId, principalKey).lastUsedAt = now();
+    },
+    resumeSession({ id, principalKey }) {
+      pruneIdleHttpSessions(sessions, now(), idleTtlMs);
+      if (sessions.has(id)) {
+        assertIssuedSession(sessions, id, principalKey).lastUsedAt = now();
+        return "known";
+      }
+      issueHttpSession(sessions, id, principalKey, now(), maxSessions, maxSessionsPerPrincipal);
+      return "resumed";
     },
     async send(request) {
       const localSessionId = requiredSessionId(request.incomingRequest);
@@ -321,28 +341,40 @@ export function createStdioUpstreamTransport(
     idleTtlMs,
   );
 
+  const issue = (id: string, principalKey: string): void => {
+    const evicted = makeRoomForSession(
+      sessions,
+      id,
+      principalKey,
+      maxSessions,
+      maxSessionsPerPrincipal,
+    );
+    evicted?.child?.kill();
+    sessions.set(id, {
+      id,
+      principalKey,
+      buffer: "",
+      tail: Promise.resolve(),
+      lastUsedAt: now(),
+      busy: false,
+    });
+  };
   return {
     issueSession({ id, principalKey }) {
       pruneIdleStdioSessions(sessions, now(), idleTtlMs);
-      const evicted = makeRoomForSession(
-        sessions,
-        id,
-        principalKey,
-        maxSessions,
-        maxSessionsPerPrincipal,
-      );
-      evicted?.child?.kill();
-      sessions.set(id, {
-        id,
-        principalKey,
-        buffer: "",
-        tail: Promise.resolve(),
-        lastUsedAt: now(),
-        busy: false,
-      });
+      issue(id, principalKey);
     },
     assertSession(sessionId, principalKey) {
       assertIssuedSession(sessions, sessionId, principalKey).lastUsedAt = now();
+    },
+    resumeSession({ id, principalKey }) {
+      pruneIdleStdioSessions(sessions, now(), idleTtlMs);
+      if (sessions.has(id)) {
+        assertIssuedSession(sessions, id, principalKey).lastUsedAt = now();
+        return "known";
+      }
+      issue(id, principalKey);
+      return "resumed";
     },
     async send(request) {
       const message = parseMessage(request.body);

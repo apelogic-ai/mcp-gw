@@ -44,6 +44,7 @@ import {
 } from "./oauth";
 import { createGenericOAuthRouteHandler, validateGenericRedirectAfter } from "./oauth-routes";
 import { createGenericMcpProxyHandler } from "./proxy";
+import { createSessionIds } from "./session-id";
 import { JIRA_REST_CATALOG_IDS, createJiraRestToolExecutor } from "./jira-rest";
 import { createHttpUpstreamTransport, createStdioUpstreamTransport } from "./transport";
 
@@ -189,6 +190,12 @@ export function createGenericMainHandler(
       descriptor,
       catalog,
       authenticate,
+      // The token encryption key outlives a restart, so sessions issued before one can be verified
+      // and resumed after it. The session-id key is derived from it, never the key itself.
+      sessionIds: createSessionIds({
+        wrapper: descriptor.name,
+        secret: oauthRuntime.encryptionKey,
+      }),
       resolveCredential: (request) => credentialResolver.resolve(request),
       recoverCredential: async (request, rejectedCredential) => {
         try {
