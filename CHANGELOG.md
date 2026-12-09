@@ -10,6 +10,11 @@ records the human-maintained compatibility summary.
 
 ### Fixed
 
+- Image builds no longer fail on a transient error from the Ubuntu snapshot mirror. The package
+  index download in each image that uses the mirror (generic wrapper, GitHub wrapper, Google
+  Workspace wrapper, remote shell) is tried up to five times with a growing pause, and still fails
+  the build if the last attempt fails. The pinned snapshot and the strict check are unchanged. The
+  remote shell image's package steps now also use apt's own download retries, as the others do.
 - Generic wrappers no longer leave a tool call waiting forever on a session opened before the
   wrapper restarted. A session the wrapper cannot use is now answered at once with HTTP 404 and a
   JSON-RPC error carrying the request's own ID (it used to be HTTP 200 with a null ID, which a
