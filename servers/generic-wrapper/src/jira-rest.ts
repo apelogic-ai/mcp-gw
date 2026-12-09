@@ -16,6 +16,8 @@ const JIRA_ISSUE_TYPE_ID = /^[1-9][0-9]{0,17}$/;
 const JIRA_LABEL = /^\S+$/;
 const JIRA_TEXT_LIMIT = 32_000;
 const JIRA_SUMMARY_LIMIT = 255;
+const JIRA_VERSION_NAME_LIMIT = 255;
+const JIRA_FIX_VERSIONS_LIMIT = 50;
 /** Issue fields the wrapper knows how to project; nothing else is ever requested or returned. */
 const JIRA_ISSUE_FIELDS = [
   "summary",
@@ -27,6 +29,7 @@ const JIRA_ISSUE_FIELDS = [
   "priority",
   "description",
   "issuelinks",
+  "fixVersions",
 ] as const;
 type JiraIssueField = (typeof JIRA_ISSUE_FIELDS)[number];
 const JIRA_GET_ISSUE_FIELDS: readonly JiraIssueField[] = [
@@ -38,6 +41,7 @@ const JIRA_GET_ISSUE_FIELDS: readonly JiraIssueField[] = [
   "issuetype",
   "parent",
   "issuelinks",
+  "fixVersions",
 ];
 const JIRA_SEARCH_DEFAULT_FIELDS: readonly JiraIssueField[] = [
   "summary",
@@ -258,7 +262,15 @@ function jiraTarget(
   }
   if (
     name === "createJiraIssue" &&
-    exactKeys(args, ["projectKey", "issueType", "summary", "description", "labels", "parent"])
+    exactKeys(args, [
+      "projectKey",
+      "issueType",
+      "summary",
+      "description",
+      "labels",
+      "parent",
+      "fixVersions",
+    ])
   ) {
     const projectKey = boundedString(args.projectKey, 64);
     const issueType = boundedString(args.issueType, 255);
@@ -266,6 +278,8 @@ function jiraTarget(
     const description = optionalText(args.description);
     const labels = optionalLabels(args.labels);
     const parent = args.parent === undefined ? undefined : issueKeyArgument(args.parent);
+    const fixVersions = optionalFixVersions(args.fixVersions);
+    if (fixVersions === null) return invalidArguments(id);
     if (!projectKey || !JIRA_PROJECT_KEY.test(projectKey) || !issueType || !summary) {
       return invalidArguments(id);
     }
@@ -282,6 +296,7 @@ function jiraTarget(
           ...(description === undefined ? {} : { description: plainTextDocument(description) }),
           ...(labels === undefined ? {} : { labels }),
           ...(parent === undefined ? {} : { parent: issueReference(parent) }),
+          ...(fixVersions === undefined ? {} : { fixVersions }),
         },
       },
       result: (body) => {
@@ -321,21 +336,29 @@ function jiraTarget(
   }
   if (
     name === "editJiraIssue" &&
-    exactKeys(args, ["issueKey", "summary", "description", "labels"])
+    exactKeys(args, ["issueKey", "summary", "description", "labels", "fixVersions"])
   ) {
     const issueKey = issueKeyArgument(args.issueKey);
     const summary =
       args.summary === undefined ? undefined : boundedString(args.summary, JIRA_SUMMARY_LIMIT);
     const description = optionalText(args.description);
     const labels = optionalLabels(args.labels);
+    const fixVersions = optionalFixVersions(args.fixVersions);
     const invalidSummary = args.summary !== undefined && summary === undefined;
-    if (!issueKey || invalidSummary || description === null || labels === null) {
+    if (
+      !issueKey ||
+      invalidSummary ||
+      description === null ||
+      labels === null ||
+      fixVersions === null
+    ) {
       return invalidArguments(id);
     }
     const fields: Record<string, unknown> = {};
     if (summary !== undefined) fields.summary = summary;
     if (description !== undefined) fields.description = plainTextDocument(description);
     if (labels !== undefined) fields.labels = labels;
+    if (fixVersions !== undefined) fields.fixVersions = fixVersions;
     const updatedFields = Object.keys(fields);
     if (updatedFields.length === 0) return invalidArguments(id);
     return {
@@ -512,6 +535,26 @@ function optionalLabels(value: unknown): string[] | undefined | null {
     : null;
 }
 
+/**
+ * Fix versions as Jira takes them, by name. undefined when absent, null when present but not a list of
+ * distinct, non-blank version names within the limits. An empty list is valid: it clears the field.
+ */
+function optionalFixVersions(value: unknown): { name: string }[] | undefined | null {
+  if (value === undefined) return undefined;
+  if (
+    !Array.isArray(value) ||
+    value.length > JIRA_FIX_VERSIONS_LIMIT ||
+    new Set(value).size !== value.length ||
+    !value.every(
+      (name) =>
+        typeof name === "string" && name.trim() !== "" && name.length <= JIRA_VERSION_NAME_LIMIT,
+    )
+  ) {
+    return null;
+  }
+  return (value as string[]).map((name) => ({ name }));
+}
+
 /** Optional startAt and maxResults passed to Jira as given; Jira enforces its own page limits. */
 function pageArguments(args: Record<string, unknown>): Record<string, string> | undefined {
   const page: Record<string, string> = {};
@@ -625,6 +668,12 @@ function projectIssueField(field: JiraIssueField, value: unknown): unknown {
       return value === null ? null : pick(record(value), ["accountId", "displayName"]);
     case "labels":
       return Array.isArray(value) ? value.filter((label) => typeof label === "string") : [];
+    case "fixVersions":
+      return Array.isArray(value)
+        ? value
+            .map((version) => record(version).name)
+            .filter((name): name is string => typeof name === "string")
+        : [];
     case "description":
       return value === null ? null : plainText(value);
     case "parent":

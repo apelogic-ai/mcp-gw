@@ -46,9 +46,10 @@ tools:
                 priority,
                 description,
                 issuelinks,
+                fixVersions,
               ]
           default: [summary, status, assignee, issuetype, labels]
-          description: Issue fields to return. Descriptions are plain text.
+          description: Issue fields to return. Descriptions are plain text. fixVersions is a list of version names.
         nextPageToken:
           type: string
           minLength: 1
@@ -63,7 +64,7 @@ tools:
       scopes: [read:jira-work]
   - name: getJiraIssue
     alias: get_issue
-    description: Get one Jira issue by key or ID with its summary, status, assignee, plain-text description, labels, issue type, parent, and issue links.
+    description: Get one Jira issue by key or ID with its summary, status, assignee, plain-text description, labels, issue type, parent, issue links, and fix versions (as names).
     inputSchema:
       type: object
       properties:
@@ -151,7 +152,7 @@ tools:
       scopes: [read:jira-work]
   - name: createJiraIssue
     alias: create_issue
-    description: Create a Jira issue in a project, optionally with labels and a parent issue, and return its key and link.
+    description: Create a Jira issue in a project, optionally with labels, a parent issue and fix versions, and return its key and link.
     inputSchema:
       type: object
       properties:
@@ -183,6 +184,16 @@ tools:
           maxLength: 128
           pattern: ^([A-Z][A-Z0-9_]{0,63}-[1-9][0-9]{0,17}|[1-9][0-9]{0,17})$
           description: Key or ID of the parent issue, for example an epic.
+        fixVersions:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+            pattern: \S
+          description: Names of the project's versions to set as fix versions. Jira refuses a name the project does not have.
       required: [projectKey, issueType, summary]
       additionalProperties: false
     annotations:
@@ -238,7 +249,7 @@ tools:
       scopes: [write:jira-work]
   - name: editJiraIssue
     alias: update_issue
-    description: Change the summary, the description, the labels, or any of them, of one Jira issue.
+    description: Change the summary, the description, the labels, the fix versions, or any of them, of one Jira issue.
     inputSchema:
       type: object
       properties:
@@ -260,11 +271,22 @@ tools:
             type: string
             pattern: ^\S+$
           description: Labels that replace all of the issue's labels. Pass an empty list to remove them.
+        fixVersions:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+            pattern: \S
+          description: Version names that replace all of the issue's fix versions. Pass an empty list to remove them. Jira refuses a name the project does not have.
       required: [issueKey]
       anyOf:
         - required: [summary]
         - required: [description]
         - required: [labels]
+        - required: [fixVersions]
       additionalProperties: false
     annotations:
       readOnlyHint: false

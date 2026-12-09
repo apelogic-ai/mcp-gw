@@ -8,6 +8,14 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+### Added
+
+- Jira tools read and write fix versions. `jira_create_issue` and `jira_update_issue` accept
+  `fixVersions`, a list of up to 50 version names; on update the list replaces the issue's fix
+  versions and an empty list clears them. `jira_get_issue` returns `fixVersions` as a list of names,
+  and `jira_search_issues` returns it when `fields` asks for it. A name the project does not have
+  is refused by Jira and the tool call fails. Every other unknown field is still refused.
+
 ### Fixed
 
 - Generic wrapper OAuth status, such as `jira_oauth_status`, now offers actions that match the
