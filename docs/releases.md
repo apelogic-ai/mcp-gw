@@ -19,7 +19,27 @@ release:
   corrections. Before 1.0, a narrowly scoped security hardening may also ship in a patch when its
   operator impact and opt-out are explicit in the upgrade notes.
 
-The current public release line is `v0.8.9`.
+The current public release line is `v0.8.10`.
+
+### 0.8.10 upgrade notes
+
+Generic-wrapper release. The generic wrapper image changes in how it handles MCP sessions; every other
+image changes only its package version (and, for the images built on the Ubuntu snapshot mirror, how
+their build retries a failed package index download). The chart changes only its version and image
+tags.
+
+- **Sessions after a wrapper restart.** A tool call on a session opened before a generic wrapper
+  restarted used to wait until the client gave up. It is now answered at once: HTTP 404 with a
+  JSON-RPC error carrying the request's own ID, so a client starts a new session.
+- **Session IDs are signed.** A per-user OAuth wrapper (such as Jira) derives the signing key from its
+  token encryption key, so after a restart it verifies that it issued the ID to the caller and resumes
+  the session with a new, empty one. Other wrappers refuse pre-restart sessions with the 404 above.
+- **What operators see.** The restart that installs this version refuses the session IDs issued by
+  earlier versions once, for every generic wrapper: clients reconnect. Later restarts of per-user
+  OAuth wrappers are transparent to clients. Rotating a wrapper's token encryption key ends resumption
+  of the sessions issued under the old key, with the same one-time reconnect.
+- Session IDs are longer but stay opaque. No tool is added or removed and OAuth scopes are unchanged.
+- Release compatibility: **no migration and no new required value**.
 
 ### 0.8.9 upgrade notes
 

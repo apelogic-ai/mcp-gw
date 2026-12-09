@@ -18,7 +18,7 @@ agentgateway:
   enabled: true
   image:
     repository: registry.example.com/mcp/agentgateway
-    tag: 0.8.9
+    tag: 0.8.10
     digest: ""
   nodeSelector:
     kubernetes.io/arch: amd64
