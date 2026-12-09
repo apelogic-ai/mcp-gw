@@ -8,6 +8,15 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+### Changed
+
+- Jira `jira_create_issue` and `jira_update_issue` now read the description as Markdown and send it
+  to Jira as rich text: headings, bold, italic, inline code, links, bullet and numbered lists, fenced
+  code blocks, block quotes, horizontal rules and simple tables. Anything else stays literal text, a
+  link is made only for an `http`, `https` or `mailto` address, and text without Markdown is written
+  as before. Pass `descriptionFormat: "text"` to send a description exactly as written. Comments
+  and reads are unchanged.
+
 ### Fixed
 
 - Generic wrapper OAuth status, such as `jira_oauth_status`, now offers actions that match the

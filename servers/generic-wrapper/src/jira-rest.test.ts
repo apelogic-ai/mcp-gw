@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { loadGenericToolCatalog, type GenericWrapperDescriptor } from "./descriptor";
 import { JIRA_REST_CATALOG_IDS, createJiraRestToolExecutor } from "./jira-rest";
+import { markdownDocument } from "./markdown-adf";
 import { toolErrorBody } from "../../../test/support/tool-error";
 
 const descriptor: GenericWrapperDescriptor = {
@@ -531,6 +532,143 @@ describe("Jira REST write tools", () => {
         },
       },
     });
+  });
+
+  test("sends a Markdown description as rich text by default, and as literal text when asked", async () => {
+    const { execute, requests } = recordingExecutor((request) =>
+      request.method === "POST"
+        ? Response.json({ id: "10009", key: "EX-9" }, { status: 201 })
+        : new Response(null, { status: 204 }),
+    );
+    const markdown = "# Plan\n- **Topic:** rollout\n[unsafe](javascript:alert(1))";
+    const rich = {
+      type: "doc",
+      version: 1,
+      content: [
+        { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Plan" }] },
+        {
+          type: "bulletList",
+          content: [
+            {
+              type: "listItem",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    { type: "text", text: "Topic:", marks: [{ type: "strong" }] },
+                    { type: "text", text: " rollout" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        { type: "paragraph", content: [{ type: "text", text: "[unsafe](javascript:alert(1))" }] },
+      ],
+    };
+    const literal = {
+      type: "doc",
+      version: 1,
+      content: markdown
+        .split("\n")
+        .map((line) => ({ type: "paragraph", content: [{ type: "text", text: line }] })),
+    };
+    const create = { projectKey: "EX", issueType: "Task", summary: "S", description: markdown };
+    const calls: [string, Record<string, unknown>][] = [
+      ["jira_create_issue", create],
+      ["jira_create_issue", { ...create, descriptionFormat: "markdown" }],
+      ["jira_create_issue", { ...create, descriptionFormat: "text" }],
+      ["jira_update_issue", { issueKey: "EX-9", description: markdown }],
+      ["jira_update_issue", { issueKey: "EX-9", description: markdown, descriptionFormat: "text" }],
+    ];
+    for (const [name, args] of calls) {
+      await execute({ id: 30, tool: writeTool(name), arguments: args, credential });
+    }
+
+    expect(
+      requests.map(
+        (request) => (request.body as { fields: { description: unknown } }).fields.description,
+      ),
+    ).toEqual([rich, rich, literal, rich, literal]);
+    // The format is not a Jira field and is never sent.
+    expect(JSON.stringify(requests.map((request) => request.body))).not.toContain(
+      "descriptionFormat",
+    );
+  });
+
+  test("reads a description written from Markdown back as plain text with nothing lost", async () => {
+    const markdown = [
+      "# Plan",
+      "Do **this** then [that](https://example.test/x).",
+      "- one",
+      "  1. inner",
+      "> quoted",
+      "```sh",
+      "ls -la",
+      "```",
+      "| Name | Value |",
+      "|---|---|",
+      "| a | 1 |",
+    ].join("\n");
+    const { execute } = recordingExecutor(() =>
+      Response.json({ id: "1", key: "EX-1", fields: { description: markdownDocument(markdown) } }),
+    );
+    const read = (await structured(
+      await execute({
+        id: 32,
+        tool: writeTool("jira_get_issue"),
+        arguments: { issueKey: "EX-1" },
+        credential,
+      }),
+    )) as { fields: { description: string } };
+
+    expect(read.fields.description).toBe(
+      [
+        "Plan",
+        "Do this then that.",
+        "- one\n1. inner",
+        "quoted",
+        "ls -la",
+        "Name | Value\na | 1",
+      ].join("\n"),
+    );
+  });
+
+  test("refuses an unknown description format, a format without a description, and an over-long description", async () => {
+    let calls = 0;
+    const execute = createJiraRestToolExecutor(writeDescriptor, () => {
+      calls += 1;
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+    const create = { projectKey: "EX", issueType: "Task", summary: "S" };
+    const refusals: [string, Record<string, unknown>][] = [
+      ["jira_create_issue", { ...create, description: "D", descriptionFormat: "html" }],
+      ["jira_create_issue", { ...create, description: "D", descriptionFormat: "adf" }],
+      ["jira_create_issue", { ...create, description: "D", descriptionFormat: 1 }],
+      ["jira_create_issue", { ...create, descriptionFormat: "markdown" }],
+      ["jira_update_issue", { issueKey: "EX-1", summary: "S", descriptionFormat: "text" }],
+      ["jira_update_issue", { issueKey: "EX-1", descriptionFormat: "markdown" }],
+      ["jira_update_issue", { issueKey: "EX-1", description: "D", descriptionFormat: "" }],
+      // The size limit is on the Markdown as written, before conversion.
+      ["jira_create_issue", { ...create, description: `# ${"x".repeat(32_000)}` }],
+      ["jira_update_issue", { issueKey: "EX-1", description: "*".repeat(32_001) }],
+      // A document is not accepted in place of text.
+      ["jira_update_issue", { issueKey: "EX-1", description: { type: "doc", content: [] } }],
+    ];
+    for (const [name, args] of refusals) {
+      const response = await execute({
+        id: 31,
+        tool: writeTool(name),
+        arguments: args,
+        credential,
+      });
+      expect({ name, args, result: await structured(response) }).toEqual({
+        name,
+        args,
+        result: { error: "invalid_arguments", message: "Invalid tool arguments" },
+      });
+    }
+    expect(calls).toBe(0);
   });
 
   test("refuses invalid or extra write arguments before any provider request", async () => {

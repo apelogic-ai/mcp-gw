@@ -70,16 +70,16 @@ The API-token authentication toggle is unrelated to this OAuth 3LO path.
 user's own Jira connection. It uses the same direct Jira Cloud REST v3 path as
 `jira-read-only` and keeps all of its read tools. It adds:
 
-| Tool                     | Action class | What it does                                                                                                                                                                            |
-| ------------------------ | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `jira_list_transitions`  | read         | Lists the workflow transitions you can apply to an issue now.                                                                                                                           |
-| `jira_create_issue`      | write        | Creates an issue from a project key, an issue type name, a summary, and optionally a plain-text description, labels, and a parent issue such as an epic. Returns its ID, key, and link. |
-| `jira_add_comment`       | write        | Adds a plain-text comment to an issue.                                                                                                                                                  |
-| `jira_transition_issue`  | write        | Moves an issue through a transition from `jira_list_transitions`.                                                                                                                       |
-| `jira_update_issue`      | write        | Changes an issue's summary, description, labels, or any of them. A new description replaces the old one, and new labels replace all of the old ones.                                    |
-| `jira_assign_issue`      | write        | Assigns an issue to an account ID, or unassigns it with `null`. `jira_get_current_user` returns your own account ID.                                                                    |
-| `jira_create_issue_link` | write        | Links two issues with a link type name, for example Relates or Blocks.                                                                                                                  |
-| `jira_add_remote_link`   | write        | Attaches an HTTPS link, such as a pull request, to an issue. The URL identifies the link, so adding the same URL again updates it instead of adding a duplicate.                        |
+| Tool                     | Action class | What it does                                                                                                                                                                             |
+| ------------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jira_list_transitions`  | read         | Lists the workflow transitions you can apply to an issue now.                                                                                                                            |
+| `jira_create_issue`      | write        | Creates an issue from a project key, an issue type name, a summary, and optionally a description in Markdown, labels, and a parent issue such as an epic. Returns its ID, key, and link. |
+| `jira_add_comment`       | write        | Adds a plain-text comment to an issue.                                                                                                                                                   |
+| `jira_transition_issue`  | write        | Moves an issue through a transition from `jira_list_transitions`.                                                                                                                        |
+| `jira_update_issue`      | write        | Changes an issue's summary, description (Markdown), labels, or any of them. A new description replaces the old one, and new labels replace all of the old ones.                          |
+| `jira_assign_issue`      | write        | Assigns an issue to an account ID, or unassigns it with `null`. `jira_get_current_user` returns your own account ID.                                                                     |
+| `jira_create_issue_link` | write        | Links two issues with a link type name, for example Relates or Blocks.                                                                                                                   |
+| `jira_add_remote_link`   | write        | Attaches an HTTPS link, such as a pull request, to an issue. The URL identifies the link, so adding the same URL again updates it instead of adding a duplicate.                         |
 
 Both presets have these read tools:
 
@@ -92,8 +92,7 @@ Both presets have these read tools:
 | `jira_list_comments`           | Lists an issue's comments, oldest first, with each author and body. `startAt` and `maxResults` page through them.                                                                                                 |
 
 Descriptions and comment bodies come back as plain text, one line per
-paragraph, the same form that the write tools accept. They are returned in
-full. The assignee is its account ID and display name only, or `null` when the
+paragraph. They are returned in full. The assignee is its account ID and display name only, or `null` when the
 issue is unassigned, so an agent can check `jira_assign_issue` against
 `jira_get_current_user`. Every tool returns only these fixed fields, never
 Jira's raw response.
@@ -102,7 +101,30 @@ Every write tool needs `write:jira-work`, and every read tool except
 `jira_get_current_user` needs `read:jira-work`. The chart requires exactly the four scopes listed under
 Prerequisites for this preset and refuses any other scope. The preset has no
 delete, attachment, administration, or user-search tools, and it does not set
-other fields. Plain text becomes one paragraph per line.
+other fields.
+
+### Descriptions
+
+`jira_create_issue` and `jira_update_issue` read the description as Markdown and send it to Jira as
+rich text:
+
+- headings (`#` to `######`), bold, italic, inline code and links;
+- bullet and numbered lists, nested by indentation;
+- fenced code blocks, with the language when one is given;
+- block quotes, horizontal rules, and pipe tables with a header row.
+
+Anything else stays as the text that was written, so a description is never refused or shortened
+because of its formatting. In particular:
+
+- a task list (`- [ ] item`) becomes a bullet list that keeps `[ ]` and `[x]` as text;
+- a link is made only for an `http`, `https` or `mailto` address, and any other link stays text;
+- HTML, images and mentions are not interpreted.
+
+Text without Markdown is written as before: one paragraph per line. To send text exactly as
+written, for example when it contains `*` or `#` that are not formatting, pass
+`descriptionFormat: "text"`. The 32,000 character limit applies to the description as written.
+
+Comments are still plain text, and reading returns plain text.
 
 Jira still decides what each user may do. A write the user has no Jira project
 permission for, such as creating, commenting on, transitioning, editing, or

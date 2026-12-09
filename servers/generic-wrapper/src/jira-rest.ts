@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { GenericUpstreamCredential } from "./credentials";
 import type { GenericGovernedTool, GenericWrapperDescriptor } from "./descriptor";
+import { markdownDocument, plainTextDocument } from "./markdown-adf";
 import { resolveAtlassianJiraSite } from "./oauth";
 
 type JsonRpcId = string | number | null;
@@ -258,12 +259,20 @@ function jiraTarget(
   }
   if (
     name === "createJiraIssue" &&
-    exactKeys(args, ["projectKey", "issueType", "summary", "description", "labels", "parent"])
+    exactKeys(args, [
+      "projectKey",
+      "issueType",
+      "summary",
+      "description",
+      "descriptionFormat",
+      "labels",
+      "parent",
+    ])
   ) {
     const projectKey = boundedString(args.projectKey, 64);
     const issueType = boundedString(args.issueType, 255);
     const summary = boundedString(args.summary, JIRA_SUMMARY_LIMIT);
-    const description = optionalText(args.description);
+    const description = optionalDescription(args);
     const labels = optionalLabels(args.labels);
     const parent = args.parent === undefined ? undefined : issueKeyArgument(args.parent);
     if (!projectKey || !JIRA_PROJECT_KEY.test(projectKey) || !issueType || !summary) {
@@ -279,7 +288,7 @@ function jiraTarget(
           project: { key: projectKey },
           issuetype: { name: issueType },
           summary,
-          ...(description === undefined ? {} : { description: plainTextDocument(description) }),
+          ...(description === undefined ? {} : { description }),
           ...(labels === undefined ? {} : { labels }),
           ...(parent === undefined ? {} : { parent: issueReference(parent) }),
         },
@@ -321,12 +330,12 @@ function jiraTarget(
   }
   if (
     name === "editJiraIssue" &&
-    exactKeys(args, ["issueKey", "summary", "description", "labels"])
+    exactKeys(args, ["issueKey", "summary", "description", "descriptionFormat", "labels"])
   ) {
     const issueKey = issueKeyArgument(args.issueKey);
     const summary =
       args.summary === undefined ? undefined : boundedString(args.summary, JIRA_SUMMARY_LIMIT);
-    const description = optionalText(args.description);
+    const description = optionalDescription(args);
     const labels = optionalLabels(args.labels);
     const invalidSummary = args.summary !== undefined && summary === undefined;
     if (!issueKey || invalidSummary || description === null || labels === null) {
@@ -334,7 +343,7 @@ function jiraTarget(
     }
     const fields: Record<string, unknown> = {};
     if (summary !== undefined) fields.summary = summary;
-    if (description !== undefined) fields.description = plainTextDocument(description);
+    if (description !== undefined) fields.description = description;
     if (labels !== undefined) fields.labels = labels;
     const updatedFields = Object.keys(fields);
     if (updatedFields.length === 0) return invalidArguments(id);
@@ -552,19 +561,21 @@ function optionalText(value: unknown): string | undefined | null {
   return typeof value === "string" && value.length <= JIRA_TEXT_LIMIT ? value : null;
 }
 
-/** Jira Cloud REST v3 takes rich text as an Atlassian document; each line is one paragraph. */
-function plainTextDocument(text: string): Record<string, unknown> {
-  return {
-    type: "doc",
-    version: 1,
-    content: text
-      .split(/\r?\n/)
-      .map((line) =>
-        line
-          ? { type: "paragraph", content: [{ type: "text", text: line }] }
-          : { type: "paragraph" },
-      ),
-  };
+/**
+ * The description as the Atlassian document Jira Cloud REST v3 takes. Markdown is converted unless
+ * descriptionFormat is "text", which sends each line as a literal paragraph. undefined when there is
+ * no description; null when the description, the format, or a format without a description is invalid.
+ */
+function optionalDescription(
+  args: Record<string, unknown>,
+): Record<string, unknown> | undefined | null {
+  const text = optionalText(args.description);
+  const format = args.descriptionFormat;
+  if (text === null || (format !== undefined && format !== "markdown" && format !== "text")) {
+    return null;
+  }
+  if (text === undefined) return format === undefined ? undefined : null;
+  return format === "text" ? plainTextDocument(text) : markdownDocument(text);
 }
 
 function withSearch(url: URL, values: Record<string, string>): URL {

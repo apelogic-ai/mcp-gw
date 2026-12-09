@@ -171,7 +171,12 @@ tools:
         description:
           type: string
           maxLength: 32000
-          description: Plain text. Each line becomes a paragraph.
+          description: Markdown, shown in Jira as rich text. Plain text is fine too; each line becomes a paragraph.
+        descriptionFormat:
+          type: string
+          enum: [markdown, text]
+          default: markdown
+          description: How to read the description. markdown (the default) renders headings, lists, bold, italic, code, links, quotes, rules and simple tables; text sends every line as written.
         labels:
           type: array
           items:
@@ -253,7 +258,12 @@ tools:
         description:
           type: string
           maxLength: 32000
-          description: Plain text that replaces the whole description. Each line becomes a paragraph.
+          description: Markdown that replaces the whole description, shown in Jira as rich text. Plain text is fine too; each line becomes a paragraph.
+        descriptionFormat:
+          type: string
+          enum: [markdown, text]
+          default: markdown
+          description: How to read the description. markdown (the default) renders headings, lists, bold, italic, code, links, quotes, rules and simple tables; text sends every line as written.
         labels:
           type: array
           items:
