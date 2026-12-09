@@ -162,9 +162,9 @@ describe("Jira REST tools", () => {
       "https://api.atlassian.com/oauth/token/accessible-resources",
       "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/search/jql?jql=project+%3D+EX&maxResults=2&fields=summary%2Cstatus%2Cassignee%2Cissuetype%2Clabels",
       "https://api.atlassian.com/oauth/token/accessible-resources",
-      "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/issue/EX-1?fields=summary%2Cstatus%2Cassignee%2Cdescription%2Clabels%2Cissuetype%2Cparent%2Cissuelinks",
+      "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/issue/EX-1?fields=summary%2Cstatus%2Cassignee%2Cdescription%2Clabels%2Cissuetype%2Cparent%2Cissuelinks%2CfixVersions",
       "https://api.atlassian.com/oauth/token/accessible-resources",
-      "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/issue/10001?fields=summary%2Cstatus%2Cassignee%2Cdescription%2Clabels%2Cissuetype%2Cparent%2Cissuelinks",
+      "https://api.atlassian.com/ex/jira/cloud-123/rest/api/3/issue/10001?fields=summary%2Cstatus%2Cassignee%2Cdescription%2Clabels%2Cissuetype%2Cparent%2Cissuelinks%2CfixVersions",
     ]);
     expect(
       requests.every((request) => request.headers.get("authorization") === "Bearer secret-token"),
@@ -844,7 +844,7 @@ describe("Jira REST write tools", () => {
       },
     });
     expect(requests[0]?.url).toBe(
-      `${base}/issue/EX-1?fields=summary%2Cstatus%2Cassignee%2Cdescription%2Clabels%2Cissuetype%2Cparent%2Cissuelinks`,
+      `${base}/issue/EX-1?fields=summary%2Cstatus%2Cassignee%2Cdescription%2Clabels%2Cissuetype%2Cparent%2Cissuelinks%2CfixVersions`,
     );
   });
 
@@ -1173,6 +1173,135 @@ describe("Jira REST write tools", () => {
     ]);
   });
 
+  test("sets fix versions by name on create, replaces them on update and clears them with an empty list", async () => {
+    const { execute, requests } = recordingExecutor((request) =>
+      request.method === "POST"
+        ? Response.json({ id: "10008", key: "EX-8" }, { status: 201 })
+        : new Response(null, { status: 204 }),
+    );
+
+    await execute({
+      id: 40,
+      tool: writeTool("jira_create_issue"),
+      arguments: { projectKey: "EX", issueType: "Task", summary: "S", fixVersions: ["1.2.0"] },
+      credential,
+    });
+    expect(
+      await structured(
+        await execute({
+          id: 41,
+          tool: writeTool("jira_update_issue"),
+          arguments: { issueKey: "EX-8", fixVersions: ["1.3.0", "Next release"] },
+          credential,
+        }),
+      ),
+    ).toEqual({ issueKey: "EX-8", updatedFields: ["fixVersions"] });
+    await execute({
+      id: 42,
+      tool: writeTool("jira_update_issue"),
+      arguments: { issueKey: "EX-8", fixVersions: [] },
+      credential,
+    });
+
+    expect(requests.map(({ method, url, body }) => ({ method, url, body }))).toEqual([
+      {
+        method: "POST",
+        url: `${base}/issue`,
+        body: {
+          fields: {
+            project: { key: "EX" },
+            issuetype: { name: "Task" },
+            summary: "S",
+            fixVersions: [{ name: "1.2.0" }],
+          },
+        },
+      },
+      {
+        method: "PUT",
+        url: `${base}/issue/EX-8`,
+        body: { fields: { fixVersions: [{ name: "1.3.0" }, { name: "Next release" }] } },
+      },
+      { method: "PUT", url: `${base}/issue/EX-8`, body: { fields: { fixVersions: [] } } },
+    ]);
+  });
+
+  test("returns fix versions as names from get and search, and an empty list when there are none", async () => {
+    const version = (name: string) => ({
+      self: "https://site.atlassian.net/rest/api/3/version/1",
+      id: "1",
+      name,
+      released: false,
+      description: "internal note",
+    });
+    const { execute, requests } = recordingExecutor((request) =>
+      request.url.includes("/search/jql")
+        ? Response.json({
+            issues: [
+              { id: "1", key: "EX-1", fields: { summary: "A", fixVersions: [version("1.2.0")] } },
+              { id: "2", key: "EX-2", fields: { summary: "B", fixVersions: [] } },
+            ],
+          })
+        : Response.json({
+            id: "1",
+            key: "EX-1",
+            fields: {
+              summary: "A",
+              fixVersions: [version("1.2.0"), version("1.3.0"), { id: "9" }],
+            },
+          }),
+    );
+
+    expect(
+      await structured(
+        await execute({
+          id: 43,
+          tool: writeTool("jira_get_issue"),
+          arguments: { issueKey: "EX-1" },
+          credential,
+        }),
+      ),
+    ).toMatchObject({ key: "EX-1", fields: { summary: "A", fixVersions: ["1.2.0", "1.3.0"] } });
+    expect(new URL(requests[0]?.url ?? "").searchParams.get("fields")?.split(",")).toContain(
+      "fixVersions",
+    );
+
+    expect(
+      await structured(
+        await execute({
+          id: 44,
+          tool: writeTool("jira_search_issues"),
+          arguments: { jql: 'fixVersion = "1.2.0"', fields: ["summary", "fixVersions"] },
+          credential,
+        }),
+      ),
+    ).toMatchObject({
+      issues: [
+        { key: "EX-1", fields: { summary: "A", fixVersions: ["1.2.0"] } },
+        { key: "EX-2", fields: { summary: "B", fixVersions: [] } },
+      ],
+    });
+    expect(JSON.stringify(requests[1]?.body ?? requests[1]?.url)).toContain("fixVersions");
+  });
+
+  test("returns a failure, not a success, when Jira refuses an unknown fix version", async () => {
+    const { execute } = recordingExecutor(() =>
+      Response.json(
+        { errors: { fixVersions: "Version name '9.9' is not valid" } },
+        { status: 400 },
+      ),
+    );
+    const response = await execute({
+      id: 45,
+      tool: writeTool("jira_update_issue"),
+      arguments: { issueKey: "EX-8", fixVersions: ["9.9"] },
+      credential,
+    });
+
+    expect(response.ok).toBe(false);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe("");
+  });
+
   test("refuses out-of-shape arguments for the new and widened tools before any request", async () => {
     let calls = 0;
     const execute = createJiraRestToolExecutor(writeDescriptor, () => {
@@ -1196,6 +1325,31 @@ describe("Jira REST write tools", () => {
       ["jira_create_issue", { projectKey: "EX", issueType: "Task", summary: "S", parent: "../x" }],
       ["jira_create_issue", { projectKey: "EX", issueType: "Task", summary: "S", assignee: "a1" }],
       ["jira_update_issue", { issueKey: "EX-1", labels: [7] }],
+      ["jira_update_issue", { issueKey: "EX-1", fixVersions: "1.2.0" }],
+      ["jira_update_issue", { issueKey: "EX-1", fixVersions: [12] }],
+      ["jira_update_issue", { issueKey: "EX-1", fixVersions: [""] }],
+      ["jira_update_issue", { issueKey: "EX-1", fixVersions: ["   "] }],
+      ["jira_update_issue", { issueKey: "EX-1", fixVersions: ["1.2.0", "1.2.0"] }],
+      ["jira_update_issue", { issueKey: "EX-1", fixVersions: ["v".repeat(256)] }],
+      [
+        "jira_update_issue",
+        {
+          issueKey: "EX-1",
+          fixVersions: Array.from({ length: 51 }, (_, index) => `v${String(index)}`),
+        },
+      ],
+      ["jira_update_issue", { issueKey: "EX-1", fixVersions: [{ name: "1.2.0" }] }],
+      ["jira_update_issue", { issueKey: "EX-1", fixVersion: ["1.2.0"] }],
+      ["jira_update_issue", { issueKey: "EX-1", fixVersions: ["1.2.0"], components: ["api"] }],
+      [
+        "jira_create_issue",
+        { projectKey: "EX", issueType: "Task", summary: "S", fixVersions: [null] },
+      ],
+      [
+        "jira_create_issue",
+        { projectKey: "EX", issueType: "Task", summary: "S", fixVersions: ["1"], versions: ["1"] },
+      ],
+      ["jira_search_issues", { jql: "project = EX", fields: ["fixVersion"] }],
       ["jira_create_issue_link", { type: "Blocks", inwardIssue: "EX-1" }],
       ["jira_create_issue_link", { type: " ", inwardIssue: "EX-1", outwardIssue: "EX-2" }],
       ["jira_create_issue_link", { type: "Blocks", inwardIssue: "EX-1/..", outwardIssue: "EX-2" }],

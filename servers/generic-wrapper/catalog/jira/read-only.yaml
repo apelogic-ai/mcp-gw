@@ -46,9 +46,10 @@ tools:
                 priority,
                 description,
                 issuelinks,
+                fixVersions,
               ]
           default: [summary, status, assignee, issuetype, labels]
-          description: Issue fields to return. Descriptions are plain text.
+          description: Issue fields to return. Descriptions are plain text. fixVersions is a list of version names.
         nextPageToken:
           type: string
           minLength: 1
@@ -63,7 +64,7 @@ tools:
       scopes: [read:jira-work]
   - name: getJiraIssue
     alias: get_issue
-    description: Get one Jira issue by key or ID with its summary, status, assignee, plain-text description, labels, issue type, parent, and issue links.
+    description: Get one Jira issue by key or ID with its summary, status, assignee, plain-text description, labels, issue type, parent, issue links, and fix versions (as names).
     inputSchema:
       type: object
       properties:
