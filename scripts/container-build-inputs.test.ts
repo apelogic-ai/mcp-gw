@@ -3,7 +3,53 @@ import { describe, expect, test } from "bun:test";
 
 const digest = "sha256:[0-9a-f]{64}";
 
+const APT_UPDATE_RETRY = [
+  "  && attempt=1 \\",
+  "  && until apt-get -o Acquire::Retries=5 update --error-on=any; do \\",
+  '    if [ "$attempt" -ge 5 ]; then echo "the package index download failed after $attempt attempts" >&2; exit 1; fi; \\',
+  "    rm -rf /var/lib/apt/lists/*; \\",
+  "    sleep $((attempt * 15)); \\",
+  "    attempt=$((attempt + 1)); \\",
+  "  done \\",
+].join("\n");
+
 describe("wrapper container build inputs", () => {
+  test("every image that installs from the Ubuntu snapshot mirror retries a failed index download", async () => {
+    // Found by content, so a new Dockerfile that uses the mirror is covered without being listed.
+    const paths = (await Array.fromAsync(new Bun.Glob("**/Dockerfile*").scan({ dot: false })))
+      .filter((path) => !path.includes("node_modules/"))
+      .sort();
+    const usingMirror: string[] = [];
+    for (const path of paths) {
+      const dockerfile = await readFile(path, "utf8");
+      if (!dockerfile.includes("snapshot.ubuntu.com")) continue;
+      usingMirror.push(path);
+      // A bounded loop around the index download: up to five attempts, a growing pause between
+      // them, the partial lists cleared before another try, and a failed last attempt fails the
+      // build. Each attempt is still strict (--error-on=any) against the pinned snapshot.
+      expect({ path, retry: dockerfile.includes(APT_UPDATE_RETRY) }).toEqual({ path, retry: true });
+      expect(dockerfile.match(/apt-get[^\n]*\bupdate\b/g)).toEqual([
+        "apt-get -o Acquire::Retries=5 update",
+      ]);
+      // Package downloads retry too, and nothing weakens the checks.
+      for (const install of dockerfile.match(/apt-get[^\n]*? install\b/g) ?? []) {
+        expect({ path, install }).toEqual({
+          path,
+          install: "apt-get -o Acquire::Retries=5 install",
+        });
+      }
+      expect(dockerfile).not.toMatch(
+        /--allow-unauthenticated|--allow-insecure|AllowInsecure|\|\| true/,
+      );
+    }
+    expect(usingMirror).toEqual([
+      "servers/generic-wrapper/Dockerfile",
+      "servers/github-mcp/wrapper/Dockerfile",
+      "servers/google-workspace/wrapper/Dockerfile",
+      "servers/remote-shell/Dockerfile",
+    ]);
+  });
+
   test("pins shared base images and apt packages", async () => {
     const dockerfiles = await Promise.all([
       readFile("servers/google-workspace/wrapper/Dockerfile", "utf8"),

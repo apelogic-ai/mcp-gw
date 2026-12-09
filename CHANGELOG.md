@@ -8,6 +8,14 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+### Fixed
+
+- Image builds no longer fail on a transient error from the Ubuntu snapshot mirror. The package
+  index download in each image that uses the mirror (generic wrapper, GitHub wrapper, Google
+  Workspace wrapper, remote shell) is tried up to five times with a growing pause, and still fails
+  the build if the last attempt fails. The pinned snapshot and the strict check are unchanged. The
+  remote shell image's package steps now also use apt's own download retries, as the others do.
+
 ## [0.8.9] - 2026-12-09
 
 ### Added
