@@ -64,7 +64,7 @@ tools:
       scopes: [read:jira-work]
   - name: getJiraIssue
     alias: get_issue
-    description: Get one Jira issue by key or ID with its summary, status, assignee, plain-text description, labels, issue type, parent, issue links, and fix versions (as names).
+    description: Get one Jira issue by key or ID with its summary, status, assignee, plain-text description, labels, issue type, parent, issue links, and fix versions (as names). The description is plain text, not Markdown; to write it back, use descriptionFormat text.
     inputSchema:
       type: object
       properties:
@@ -172,7 +172,12 @@ tools:
         description:
           type: string
           maxLength: 32000
-          description: Plain text. Each line becomes a paragraph.
+          description: Markdown, shown in Jira as rich text. Plain text is fine too; each line becomes a paragraph. For text copied from an existing issue, set descriptionFormat to text.
+        descriptionFormat:
+          type: string
+          enum: [markdown, text]
+          default: markdown
+          description: How to read the description. markdown (the default) renders headings, lists, bold, italic, code, links, quotes, rules and simple tables; text sends every line as written. Use text when the description is text read from Jira (jira_get_issue returns plain text, not Markdown), or it will be reinterpreted.
         labels:
           type: array
           items:
@@ -264,7 +269,12 @@ tools:
         description:
           type: string
           maxLength: 32000
-          description: Plain text that replaces the whole description. Each line becomes a paragraph.
+          description: Markdown that replaces the whole description, shown in Jira as rich text. Plain text is fine too; each line becomes a paragraph. When it contains text read with jira_get_issue, set descriptionFormat to text.
+        descriptionFormat:
+          type: string
+          enum: [markdown, text]
+          default: markdown
+          description: How to read the description. markdown (the default) renders headings, lists, bold, italic, code, links, quotes, rules and simple tables; text sends every line as written. Use text when the description is text read from Jira (jira_get_issue returns plain text, not Markdown), or it will be reinterpreted.
         labels:
           type: array
           items:

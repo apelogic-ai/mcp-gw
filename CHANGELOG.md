@@ -16,6 +16,16 @@ records the human-maintained compatibility summary.
   and `jira_search_issues` returns it when `fields` asks for it. A name the project does not have
   is refused by Jira and the tool call fails. Every other unknown field is still refused.
 
+### Changed
+
+- Jira `jira_create_issue` and `jira_update_issue` now read the description as Markdown and send it
+  to Jira as rich text: headings, bold, italic, inline code, links, bullet and numbered lists, fenced
+  code blocks, block quotes, horizontal rules and simple tables. Anything else stays literal text, a
+  link is made only for an `http`, `https` or `mailto` address, and text without Markdown is written
+  as before. Pass `descriptionFormat: "text"` to send a description exactly as written; do that when
+  writing back text read with `jira_get_issue`, which returns plain text, not Markdown. Comments and
+  reads are unchanged.
+
 ### Fixed
 
 - Generic wrapper OAuth status, such as `jira_oauth_status`, now offers actions that match the

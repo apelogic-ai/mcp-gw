@@ -64,7 +64,7 @@ tools:
       scopes: [read:jira-work]
   - name: getJiraIssue
     alias: get_issue
-    description: Get one Jira issue by key or ID with its summary, status, assignee, plain-text description, labels, issue type, parent, issue links, and fix versions (as names).
+    description: Get one Jira issue by key or ID with its summary, status, assignee, plain-text description, labels, issue type, parent, issue links, and fix versions (as names). The description is plain text, not Markdown.
     inputSchema:
       type: object
       properties:
