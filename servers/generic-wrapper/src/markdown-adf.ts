@@ -15,13 +15,13 @@ export type AdfNode = Record<string, unknown>;
 
 const SAFE_LINK_TARGET = /^(?:https?:\/\/|mailto:)[^\s<>"\\]+$/i;
 const CODE_LANGUAGE = /^[A-Za-z0-9+#._-]{1,32}$/;
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)[ \t]*$/;
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*$/;
+/** The first word after the fence is the language; the rest of the line (such as a title) is ignored. */
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)(?:[ \t][^`]*)?$/;
+const HEADING_OPEN = /^ {0,3}(#{1,6})[ \t]/;
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const QUOTE = /^ {0,3}>[ \t]?(.*)$/;
 const LIST_ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
 const TABLE_SEPARATOR = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-const ESCAPABLE = /[!-/:-@[-`{-~]/;
 /** How far ahead an emphasis or link closer is looked for; keeps the work linear in the input. */
 const INLINE_LOOKAHEAD = 1_000;
 const INLINE_DEPTH = 8;
@@ -68,9 +68,9 @@ function blocks(lines: readonly string[], quoted: boolean): AdfNode[] {
         index = fence.next;
         continue;
       }
-      const heading = HEADING.exec(line);
+      const heading = HEADING_OPEN.exec(line);
       if (heading) {
-        const content = inline((heading[2] ?? "").replace(/[ \t]+#+$/, "").replace(/^#+$/, ""));
+        const content = inline(headingText(line.slice(heading[0].length)));
         if (content.length > 0) {
           found.push({ type: "heading", attrs: { level: (heading[1] ?? "#").length }, content });
           index += 1;
@@ -112,20 +112,38 @@ function blocks(lines: readonly string[], quoted: boolean): AdfNode[] {
   }
   // A blank line stays an empty paragraph only between paragraphs (as plain text is written); around
   // any other block it is only a separator.
-  const isParagraph = (block: Block | undefined) =>
-    block === undefined || block === BLANK || block.type === "paragraph";
+  const isParagraph = (block: AdfNode | undefined) =>
+    block === undefined || block.type === "paragraph";
+  // For each position, the next block that is not a blank line.
+  const following: (AdfNode | undefined)[] = [];
+  let later: AdfNode | undefined;
+  for (let position = found.length - 1; position >= 0; position -= 1) {
+    following[position] = later;
+    const block = found[position];
+    if (block !== undefined && block !== BLANK) later = block;
+  }
   const result: AdfNode[] = [];
+  let previous: AdfNode | undefined;
   found.forEach((block, position) => {
     if (block !== BLANK) {
       result.push(block);
-      return;
+      previous = block;
+    } else if (!quoted && isParagraph(previous) && isParagraph(following[position])) {
+      result.push(paragraph([]));
     }
-    if (quoted) return;
-    const previous = found.slice(0, position).findLast((entry) => entry !== BLANK);
-    const next = found.slice(position + 1).find((entry) => entry !== BLANK);
-    if (isParagraph(previous) && isParagraph(next)) result.push(paragraph([]));
   });
   return result;
+}
+
+/** A heading's text: surrounding spaces and a closing run of # (after a space) removed. */
+function headingText(rest: string): string {
+  const text = rest.trim();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end -= 1;
+  if (end === text.length) return text;
+  if (end === 0) return "";
+  const before = text[end - 1];
+  return before === " " || before === "\t" ? text.slice(0, end).trimEnd() : text;
 }
 
 function fencedCode(
@@ -294,7 +312,9 @@ function inline(source: string, marks: readonly AdfNode[] = [], depth = 0): AdfN
   while (index < source.length) {
     const character = source[index] ?? "";
     const next = source[index + 1] ?? "";
-    if (character === "\\" && ESCAPABLE.test(next)) {
+    // A backslash is an escape, and is removed, only before a character that would be formatting at
+    // that position. Every other backslash is text: paths and regular expressions keep theirs.
+    if (character === "\\" && formatsAt(source, index + 1, linked || !nested)) {
       literal += next;
       index += 2;
       continue;
@@ -358,6 +378,23 @@ function inline(source: string, marks: readonly AdfNode[] = [], depth = 0): AdfN
   }
   flush();
   return nodes;
+}
+
+/** Whether the character at `index` would start a code span, a link or emphasis there. */
+function formatsAt(source: string, index: number, noLinks: boolean): boolean {
+  const character = source[index];
+  if (character === "`") {
+    let length = 1;
+    while (source[index + length] === "`") length += 1;
+    const close = backtickRun(source, index + length, length);
+    return close !== -1 && unpadCode(source.slice(index + length, close)) !== "";
+  }
+  if (character === "[") return !noLinks && linkAt(source, index) !== undefined;
+  if (character === "*" || character === "_") {
+    const delimiter = source[index + 1] === character ? character + character : character;
+    return emphasisClose(source, index, delimiter) >= 0;
+  }
+  return false;
 }
 
 function backtickRun(source: string, from: number, length: number): number {

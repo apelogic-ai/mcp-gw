@@ -214,6 +214,33 @@ describe("Markdown to an Atlassian document", () => {
     }
   });
 
+  test("keeps every backslash that is not escaping Markdown at that position", () => {
+    for (const plain of [
+      "C:\\Users\\.config",
+      "\\\\server\\share\\file.txt",
+      "\\d+\\.\\d+ and \\w+\\(x\\) and [a-z\\]\\-]",
+      "ends with a backslash\\",
+      "a \\* lone star, a \\_ lone underscore, a \\` lone tick, a \\[ lone bracket",
+      "\\# not a heading and \\- not a list",
+    ]) {
+      expect(markdownDocument(plain)).toEqual(plainTextDocument(plain));
+    }
+    // An escape is honoured, and its backslash removed, only where the character would have been formatting.
+    expect(
+      content("\\*not emphasis* and \\[not a link](https://example.test) and \\`not code`"),
+    ).toEqual([p(text("*not emphasis* and [not a link](https://example.test) and `not code`"))]);
+    expect(content("path C:\\dir\\*.txt with **bold**")).toEqual([
+      p(text("path C:\\dir\\*.txt with "), text("bold", strong)),
+    ]);
+  });
+
+  test("takes the first word after a fence as the language, so the code stays code", () => {
+    expect(content("```ts title=x.ts\n# not a heading\n```\nafter")).toEqual([
+      { type: "codeBlock", attrs: { language: "ts" }, content: [text("# not a heading")] },
+      p(text("after")),
+    ]);
+  });
+
   test("unsupported or malformed Markdown stays text, and nothing is dropped", () => {
     expect(content("```js\nnever closed")).toEqual([p(text("```js")), p(text("never closed"))]);
     expect(content("**open and `tick")).toEqual([p(text("**open and `tick"))]);
@@ -237,9 +264,6 @@ describe("Markdown to an Atlassian document", () => {
     ]);
     expect(content("![alt](https://example.test/a.png) @someone")).toEqual([
       p(text("![alt](https://example.test/a.png) @someone")),
-    ]);
-    expect(content("\\*not emphasis\\* and \\[not a link\\](https://example.test)")).toEqual([
-      p(text("*not emphasis* and [not a link](https://example.test)")),
     ]);
   });
 
@@ -318,6 +342,11 @@ describe("Markdown to an Atlassian document", () => {
       `${"  ".repeat(200)}- deep`,
       Array.from({ length: 2_000 }, (_, depth) => `${" ".repeat(depth)}- x`).join("\n"),
       "|".repeat(32_000),
+      "\n".repeat(32_000),
+      `# ${" ".repeat(32_000)}x`,
+      `#${" ".repeat(32_000)}`,
+      "\\".repeat(32_000),
+      "\\*".repeat(16_000),
       "| a |\n|---|\n".repeat(3_000),
       "\u0000\ud800 \\",
     ];
@@ -333,7 +362,7 @@ describe("Markdown to an Atlassian document", () => {
       expect(document.type).toBe("doc");
       expect(emptyText(document)).toBe(false);
     }
-    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(Date.now() - started).toBeLessThan(2_000);
   });
 
   test("the document's text is never longer than the Markdown it came from", () => {

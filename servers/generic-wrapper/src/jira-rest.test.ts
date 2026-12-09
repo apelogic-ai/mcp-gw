@@ -634,6 +634,54 @@ describe("Jira REST write tools", () => {
     );
   });
 
+  test("writes text read from Jira back unchanged when the format is text", async () => {
+    // What a read returns for a description holding code, a path and a pattern: plain text, one line each.
+    const lines = [
+      "# comment, not a heading",
+      "- flag, not a list",
+      "a*b*c __init__ and `ticks`",
+      "C:\\Users\\.config and \\\\server\\share",
+      "\\d+\\.\\d+",
+      "",
+      "> quoted | cell | [x](javascript:alert(1))",
+    ];
+    const stored = {
+      type: "doc",
+      version: 1,
+      content: lines.map((line) =>
+        line
+          ? { type: "paragraph", content: [{ type: "text", text: line }] }
+          : { type: "paragraph" },
+      ),
+    };
+    const { execute, requests } = recordingExecutor((request) =>
+      request.method === "GET"
+        ? Response.json({ id: "1", key: "EX-1", fields: { description: stored } })
+        : new Response(null, { status: 204 }),
+    );
+    const read = (await structured(
+      await execute({
+        id: 33,
+        tool: writeTool("jira_get_issue"),
+        arguments: { issueKey: "EX-1" },
+        credential,
+      }),
+    )) as { fields: { description: string } };
+    expect(read.fields.description).toBe(lines.join("\n"));
+
+    await execute({
+      id: 34,
+      tool: writeTool("jira_update_issue"),
+      arguments: {
+        issueKey: "EX-1",
+        description: read.fields.description,
+        descriptionFormat: "text",
+      },
+      credential,
+    });
+    expect(requests.at(-1)?.body).toEqual({ fields: { description: stored } });
+  });
+
   test("refuses an unknown description format, a format without a description, and an over-long description", async () => {
     let calls = 0;
     const execute = createJiraRestToolExecutor(writeDescriptor, () => {

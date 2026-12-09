@@ -124,7 +124,15 @@ Text without Markdown is written as before: one paragraph per line. To send text
 written, for example when it contains `*` or `#` that are not formatting, pass
 `descriptionFormat: "text"`. The 32,000 character limit applies to the description as written.
 
-Comments are still plain text, and reading returns plain text.
+Comments are still plain text, and reading returns plain text, not Markdown. So when you write
+back a description that you read with `jira_get_issue`, for example to add to it, pass
+`descriptionFormat: "text"`. Otherwise the text is read as Markdown: a line that starts with `# `
+or `- ` becomes a heading or a list item, and paired `*` or `_` become formatting and are no longer
+shown. Rich formatting an issue already had is flattened to plain text by such an update, as it was
+before.
+
+A backslash is kept as written. It is removed only where it escapes a character that would
+otherwise be formatting, as in `\*not italic*`.
 
 Jira still decides what each user may do. A write the user has no Jira project
 permission for, such as creating, commenting on, transitioning, editing, or

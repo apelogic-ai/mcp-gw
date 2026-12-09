@@ -22,8 +22,9 @@ records the human-maintained compatibility summary.
   to Jira as rich text: headings, bold, italic, inline code, links, bullet and numbered lists, fenced
   code blocks, block quotes, horizontal rules and simple tables. Anything else stays literal text, a
   link is made only for an `http`, `https` or `mailto` address, and text without Markdown is written
-  as before. Pass `descriptionFormat: "text"` to send a description exactly as written. Comments
-  and reads are unchanged.
+  as before. Pass `descriptionFormat: "text"` to send a description exactly as written; do that when
+  writing back text read with `jira_get_issue`, which returns plain text, not Markdown. Comments and
+  reads are unchanged.
 
 ### Fixed
 
