@@ -131,18 +131,31 @@ export async function runBackendConformance(
 
   if (target.sessionMode === "required") {
     await check(report, "sessions.reject_unissued", async () => {
-      const observed = await rpc(
-        target,
-        state,
-        target.tokens.valid,
-        message(
-          "tools/call",
-          { name: target.toolCall.name, arguments: target.toolCall.arguments },
-          "unissued-session",
-        ),
+      // An id the target never issued, however plausible it looks: a made-up word, a well-formed
+      // UUID, a well-formed UUID with a made-up signature, and the issued id with its first
+      // character changed.
+      const issued = state.sessionId ?? "";
+      const first = issued.at(0) ?? "";
+      const unissued = [
         "caller-invented-session",
-      );
-      requireErrorOutcome(observed, "an unissued session was accepted");
+        crypto.randomUUID(),
+        `${crypto.randomUUID()}.${"A".repeat(43)}`,
+        ...(issued ? [`${first === "0" ? "1" : "0"}${issued.slice(1)}`] : []),
+      ];
+      for (const sessionId of unissued) {
+        const observed = await rpc(
+          target,
+          state,
+          target.tokens.valid,
+          message(
+            "tools/call",
+            { name: target.toolCall.name, arguments: target.toolCall.arguments },
+            "unissued-session",
+          ),
+          sessionId,
+        );
+        requireErrorOutcome(observed, "an unissued session was accepted");
+      }
     });
     if (target.tokens.otherPrincipal) {
       await check(report, "sessions.principal_isolation", async () => {

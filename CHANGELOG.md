@@ -15,6 +15,20 @@ records the human-maintained compatibility summary.
   Workspace wrapper, remote shell) is tried up to five times with a growing pause, and still fails
   the build if the last attempt fails. The pinned snapshot and the strict check are unchanged. The
   remote shell image's package steps now also use apt's own download retries, as the others do.
+- Generic wrappers no longer leave a tool call waiting forever on a session opened before the
+  wrapper restarted. A session the wrapper cannot use is now answered at once with HTTP 404 and a
+  JSON-RPC error carrying the request's own ID (it used to be HTTP 200 with a null ID, which a
+  gateway cannot deliver), and a request without a session ID gets HTTP 400.
+
+### Changed
+
+- Generic wrapper session IDs are signed. A per-user OAuth wrapper derives the signing key from its
+  token encryption key, so after a restart it can verify that it issued an ID to the caller and
+  resume the session with a new, empty one; a made-up ID, another caller's ID and another wrapper's
+  ID are still refused. Wrappers without such a secret refuse pre-restart sessions with the 404
+  above. Upgrade note: IDs issued by earlier versions are not signed, so the restart that installs
+  this version refuses them once and clients reconnect; rotating the token encryption key has the
+  same one-time effect. Session IDs are longer but remain opaque.
 
 ## [0.8.9] - 2026-12-09
 

@@ -138,6 +138,85 @@ describe("generic wrapper reference-server integration", () => {
     }
   });
 
+  test("answers a call on a session from before a restart at once, and works again after a new initialize", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "mcp-gw-generic-restart-"));
+    const descriptorPath = join(directory, "descriptor.yaml");
+    const catalogPath = join(directory, "catalog.yaml");
+    await Promise.all([
+      writeFile(
+        descriptorPath,
+        stringify({
+          schemaVersion: "mcp-gateway.generic-wrapper/v1",
+          name: "reference-restart",
+          toolPrefix: "reference",
+          catalogPath,
+          lifecycleRoutes: false,
+          upstream: { transport: "http", url: `http://127.0.0.1:${String(referencePort)}/mcp` },
+          credential: { mode: "none" },
+          serverInfo: { name: "generic-reference-wrapper", version: "1.0.0" },
+        }),
+      ),
+      writeFile(catalogPath, stringify(catalog)),
+    ]);
+    // Each call builds the wrapper as a new process does: empty session state. This wrapper has no
+    // secret that outlives a restart, so it cannot verify an earlier session and must say so.
+    const start = () =>
+      createGenericMainHandler(
+        { port: 8080, descriptorPath },
+        { HOP1_ISSUERS_JSON: issuerProfilesJson() },
+      );
+    const open = async (handler: ReturnType<typeof start>) => {
+      const initialized = await handler(
+        wrapperRequest(
+          "initialize",
+          {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "it", version: "1" },
+          },
+          1,
+        ),
+      );
+      const sessionId = initialized.headers.get("mcp-session-id") ?? "";
+      await handler(wrapperRequest("notifications/initialized", {}, undefined, sessionId));
+      return sessionId;
+    };
+    const echo = (handler: ReturnType<typeof start>, sessionId: string, id: number) =>
+      handler(
+        wrapperRequest(
+          "tools/call",
+          { name: "reference_echo", arguments: { message: "after the restart" } },
+          id,
+          sessionId,
+        ),
+      );
+    try {
+      const before = start();
+      const session = await open(before);
+      expect((await echo(before, session, 2)).status).toBe(200);
+
+      const restarted = start();
+      const started = Date.now();
+      const stale = await echo(restarted, session, 3);
+      expect(Date.now() - started).toBeLessThan(2_000);
+      expect(stale.status).toBe(404);
+      expect(await stale.json()).toEqual({
+        jsonrpc: "2.0",
+        id: 3,
+        error: { code: -32000, message: "MCP session expired; re-initialize" },
+      });
+
+      const fresh = await open(restarted);
+      const called = await echo(restarted, fresh, 4);
+      expect(called.status).toBe(200);
+      expect(JSON.stringify(extractSseMessage(await called.text()))).toContain(
+        "Echo: after the restart",
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   test("runs the built candidate image with no credential and an API-key credential", async () => {
     const image = process.env.GENERIC_WRAPPER_IMAGE;
     if (!image) return;

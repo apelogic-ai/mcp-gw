@@ -387,8 +387,11 @@ describe("generic MCP proxy", () => {
       mcpRequest("tools/call", { name: "search_query", arguments: { q: "mcp" } }, 2),
     );
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
+    // 404 and the request's own id: a client or gateway acts on it at once instead of waiting.
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      jsonrpc: "2.0",
+      id: 2,
       error: { code: -32000, message: "MCP session expired; re-initialize" },
     });
   });
