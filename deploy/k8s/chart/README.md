@@ -31,7 +31,12 @@ and a platform that writes image references into values can write each
 release's `digest` there; a digest wins over the tag. An entry's own `image`
 (repository plus a required digest) is still accepted and still wins, but it is
 a pin a release can't update, and the install notes name each wrapper that has
-one. A sidecar image must be pinned by digest. The third-party
+one. A sidecar image must be pinned by digest. In a
+released chart every first-party image runs by digest with nothing set: the
+release writes each published image's digest into `releaseImageDigests`, keyed
+by repository, and an image with no tag and no digest in your values uses it.
+Your own `digest`, then your own `tag`, still win, and an image from another
+repository (a mirror) is not affected. The third-party
 `githubMcp.image.tag` is set by the chart and moves with a chart release unless
 your values override it. Charts before 0.8.6 refuse `genericWrapper` and a
 wrapper without `image` at schema validation, and charts before 0.8.11 refuse a

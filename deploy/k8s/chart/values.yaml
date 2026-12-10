@@ -4,6 +4,12 @@ global:
   imagePullPolicy: IfNotPresent
   imagePullSecrets: []
 
+# Written by the release into the packaged chart: the digest of each image it published, keyed by
+# repository. An image whose values set no tag and no digest, and whose repository is a key here, runs by
+# that digest; so an install that follows the chart's version runs by digest with nothing to set. A
+# repository that isn't a key (a mirror, say) is not affected. Leave it empty in your own values.
+releaseImageDigests: {}
+
 productionProfile:
   enabled: false
 

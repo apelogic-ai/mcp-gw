@@ -8,6 +8,19 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+### Changed
+
+- Chart: a released chart now runs every first-party image by digest with nothing set. The release writes
+  the digest of each image it published into the packaged chart, keyed by repository
+  (`releaseImageDigests`), and an image whose values set no tag and no digest runs by that digest.
+  - What an install sets still wins, in the same order as before: its own `digest`, then its own `tag`.
+    An image from another repository, such as a mirror, is not affected: it runs `repository:tag`, with
+    the chart's version as the default tag, unless you write a digest for it.
+  - This covers the gateway, the GitHub, Google Workspace and generic wrappers, the migrations job and
+    the db-mcp wrapper sidecar. The governed CLI and the remote shell already ran by a digest written
+    into their own values, and still do. The third-party GitHub MCP Server image is unchanged.
+  - The chart in the source tree carries no digests (`releaseImageDigests: {}`) and renders as before.
+
 ## [0.8.11] - 2026-12-10
 
 ### Changed
