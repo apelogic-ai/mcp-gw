@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
 
 describe("release metadata", () => {
-  const expectedVersion = "0.8.11";
+  const expectedVersion = "0.8.12";
 
   test("documents the release process and current package version", async () => {
     const [packageJson, changelog, releaseDocs, readme, skill] = await Promise.all([
@@ -161,11 +161,8 @@ describe("release metadata", () => {
       `ghcr.io/apelogic-ai/mcp-gw-remote-shell:${packageVersion}`,
     );
     expect(chart.annotations["artifacthub.io/changes"]).toContain("kind: changed");
-    expect(chart.annotations["artifacthub.io/changes"]).toContain("at the chart's version");
-    expect(chart.annotations["artifacthub.io/changes"]).toContain(
-      "genericWrapper.image.digest is optional",
-    );
-    expect(chart.annotations["artifacthub.io/changes"]).toContain("pins its own image");
+    expect(chart.annotations["artifacthub.io/changes"]).toContain("releaseImageDigests");
+    expect(chart.annotations["artifacthub.io/changes"]).toContain("by digest with nothing set");
     expect(chart.annotations["artifacthub.io/changes"]).not.toContain("kind: added");
     expect(chart.annotations["artifacthub.io/changes"]).not.toContain("kind: fixed");
   });

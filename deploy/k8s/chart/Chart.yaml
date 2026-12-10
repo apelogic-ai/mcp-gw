@@ -4,8 +4,8 @@ description: Agent-agnostic MCP gateway with independently enabled provider adap
 type: application
 icon: https://github.com/apelogic-ai.png
 kubeVersion: ">=1.32.0-0"
-version: 0.8.11
-appVersion: "0.8.11"
+version: 0.8.12
+appVersion: "0.8.12"
 maintainers:
   - name: HyperShell
     url: https://hypershell.ai
@@ -21,17 +21,17 @@ annotations:
       url: https://github.com/apelogic-ai/mcp-gw/issues
   artifacthub.io/images: |
     - name: mcp-gw-agentgateway
-      image: ghcr.io/apelogic-ai/mcp-gw-agentgateway:0.8.11
+      image: ghcr.io/apelogic-ai/mcp-gw-agentgateway:0.8.12
     - name: mcp-gw-google-workspace
-      image: ghcr.io/apelogic-ai/mcp-gw-google-workspace:0.8.11
+      image: ghcr.io/apelogic-ai/mcp-gw-google-workspace:0.8.12
     - name: mcp-gw-github-wrapper
-      image: ghcr.io/apelogic-ai/mcp-gw-github-wrapper:0.8.11
+      image: ghcr.io/apelogic-ai/mcp-gw-github-wrapper:0.8.12
     - name: mcp-gw-generic-wrapper
-      image: ghcr.io/apelogic-ai/mcp-gw-generic-wrapper:0.8.11
+      image: ghcr.io/apelogic-ai/mcp-gw-generic-wrapper:0.8.12
     - name: mcp-gw-governed-cli
-      image: ghcr.io/apelogic-ai/mcp-gw-governed-cli:0.8.11
+      image: ghcr.io/apelogic-ai/mcp-gw-governed-cli:0.8.12
     - name: mcp-gw-remote-shell
-      image: ghcr.io/apelogic-ai/mcp-gw-remote-shell:0.8.11
+      image: ghcr.io/apelogic-ai/mcp-gw-remote-shell:0.8.12
     - name: github-mcp-server
       image: ghcr.io/github/github-mcp-server:v1.6.0
   # Release images and the chart have signed GitHub build-provenance
@@ -40,6 +40,4 @@ annotations:
   # so it does not describe this Sigstore-backed evidence and is omitted.
   artifacthub.io/changes: |
     - kind: changed
-      description: A wrappers[] entry without its own image runs the released generic-wrapper image at the chart's version with nothing else set, so a chart upgrade moves it like every other component. genericWrapper.image.repository has a default and genericWrapper.image.digest is optional; a digest written there still wins.
-    - kind: changed
-      description: The install notes name each enabled wrapper that pins its own image, because a chart upgrade does not move it.
+      description: A released chart runs every first-party image by digest with nothing set. The release writes each published image's digest into releaseImageDigests, keyed by repository, and an image whose values set no tag and no digest runs by it. An install's own digest or tag still wins, and an image from another repository is not affected.

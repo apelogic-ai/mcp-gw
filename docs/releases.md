@@ -19,7 +19,25 @@ release:
   corrections. Before 1.0, a narrowly scoped security hardening may also ship in a patch when its
   operator impact and opt-out are explicit in the upgrade notes.
 
-The current public release line is `v0.8.11`.
+The current public release line is `v0.8.12`.
+
+### 0.8.12 upgrade notes
+
+Chart release. No image changes behaviour; every image changes only its package version. The released
+chart now carries the digest of every first-party image.
+
+- **Every first-party image runs by digest with nothing set.** The release writes the digest of each
+  image it published into the packaged chart (`releaseImageDigests`, keyed by repository). An image
+  whose values set no tag and no digest runs by that digest, and a chart upgrade moves it to the next
+  release's digest.
+- **What you set still wins.** Your own `digest`, then your own `tag`, are used as before. An image from
+  another repository, such as a mirror, is not affected: it runs `repository:tag`, with the chart's
+  version as the default tag, unless you write a digest for it.
+- **To drop per-release pins from your values:** remove the `tag` and `digest` of the first-party images
+  (and a wrapper's own `image`). They then follow the chart, by digest.
+- The governed CLI and the remote shell ran by a release-written digest already, and still do. The
+  third-party GitHub MCP Server image is unchanged.
+- Release compatibility: **no migration and no new required value**.
 
 ### 0.8.11 upgrade notes
 

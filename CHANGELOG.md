@@ -8,6 +8,8 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+## [0.8.12] - 2026-12-10
+
 ### Changed
 
 - Chart: a released chart now runs every first-party image by digest with nothing set. The release writes
@@ -1289,7 +1291,8 @@ Tagged but never published; use 0.8.5, which contains these changes.
 - Generated Google Workspace `gws_*` tool catalog with curated default service families.
 - Optional Google Workspace YAML policy file and external OPA policy integration.
 
-[Unreleased]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.11...HEAD
+[Unreleased]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.12...HEAD
+[0.8.12]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.11...v0.8.12
 [0.8.11]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.10...v0.8.11
 [0.8.10]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.9...v0.8.10
 [0.8.9]: https://github.com/apelogic-ai/mcp-gw/compare/v0.8.8...v0.8.9
