@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
 
 describe("release metadata", () => {
-  const expectedVersion = "0.8.10";
+  const expectedVersion = "0.8.11";
 
   test("documents the release process and current package version", async () => {
     const [packageJson, changelog, releaseDocs, readme, skill] = await Promise.all([
@@ -161,11 +161,13 @@ describe("release metadata", () => {
       `ghcr.io/apelogic-ai/mcp-gw-remote-shell:${packageVersion}`,
     );
     expect(chart.annotations["artifacthub.io/changes"]).toContain("kind: changed");
-    expect(chart.annotations["artifacthub.io/changes"]).toContain("session IDs are signed");
-    expect(chart.annotations["artifacthub.io/changes"]).toContain("kind: fixed");
-    expect(chart.annotations["artifacthub.io/changes"]).toContain("HTTP 404");
-    expect(chart.annotations["artifacthub.io/changes"]).toContain("snapshot mirror");
+    expect(chart.annotations["artifacthub.io/changes"]).toContain("at the chart's version");
+    expect(chart.annotations["artifacthub.io/changes"]).toContain(
+      "genericWrapper.image.digest is optional",
+    );
+    expect(chart.annotations["artifacthub.io/changes"]).toContain("pins its own image");
     expect(chart.annotations["artifacthub.io/changes"]).not.toContain("kind: added");
+    expect(chart.annotations["artifacthub.io/changes"]).not.toContain("kind: fixed");
   });
 
   test("publishes organization-owned chart and Artifact Hub metadata", async () => {

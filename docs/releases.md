@@ -19,7 +19,26 @@ release:
   corrections. Before 1.0, a narrowly scoped security hardening may also ship in a patch when its
   operator impact and opt-out are explicit in the upgrade notes.
 
-The current public release line is `v0.8.10`.
+The current public release line is `v0.8.11`.
+
+### 0.8.11 upgrade notes
+
+Chart release. No image changes behaviour; every image changes only its package version. The chart
+changes how a generic wrapper without its own image gets one.
+
+- **A wrapper follows the chart's version.** A `wrappers[]` entry without its own `image` runs the
+  released generic-wrapper image at the chart's version, with nothing else set. A chart upgrade moves it
+  like every other component.
+- **The shared image has defaults.** `genericWrapper.image.repository` defaults to
+  `ghcr.io/apelogic-ai/mcp-gw-generic-wrapper`; name a mirror there once. `genericWrapper.image.digest`
+  is optional: a digest written there (by hand or by a platform) still wins, and without one the image
+  is `repository:tag`, with the chart's version as the default tag.
+- **Wrappers that pin their own image.** An entry's own `image` still works, still needs a digest and
+  still wins, so values in use today render as before. A chart upgrade does not move such a wrapper; the
+  install notes name each one. To follow releases, remove `image` from the entry.
+- **Rollback.** Earlier charts refuse a shared image without a digest. Before rolling back below
+  0.8.11, write the digest into `genericWrapper.image.digest`, or give the wrapper its own image again.
+- Release compatibility: **no migration and no new required value**.
 
 ### 0.8.10 upgrade notes
 

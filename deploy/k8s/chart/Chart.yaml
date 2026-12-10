@@ -4,8 +4,8 @@ description: Agent-agnostic MCP gateway with independently enabled provider adap
 type: application
 icon: https://github.com/apelogic-ai.png
 kubeVersion: ">=1.32.0-0"
-version: 0.8.10
-appVersion: "0.8.10"
+version: 0.8.11
+appVersion: "0.8.11"
 maintainers:
   - name: HyperShell
     url: https://hypershell.ai
@@ -21,17 +21,17 @@ annotations:
       url: https://github.com/apelogic-ai/mcp-gw/issues
   artifacthub.io/images: |
     - name: mcp-gw-agentgateway
-      image: ghcr.io/apelogic-ai/mcp-gw-agentgateway:0.8.10
+      image: ghcr.io/apelogic-ai/mcp-gw-agentgateway:0.8.11
     - name: mcp-gw-google-workspace
-      image: ghcr.io/apelogic-ai/mcp-gw-google-workspace:0.8.10
+      image: ghcr.io/apelogic-ai/mcp-gw-google-workspace:0.8.11
     - name: mcp-gw-github-wrapper
-      image: ghcr.io/apelogic-ai/mcp-gw-github-wrapper:0.8.10
+      image: ghcr.io/apelogic-ai/mcp-gw-github-wrapper:0.8.11
     - name: mcp-gw-generic-wrapper
-      image: ghcr.io/apelogic-ai/mcp-gw-generic-wrapper:0.8.10
+      image: ghcr.io/apelogic-ai/mcp-gw-generic-wrapper:0.8.11
     - name: mcp-gw-governed-cli
-      image: ghcr.io/apelogic-ai/mcp-gw-governed-cli:0.8.10
+      image: ghcr.io/apelogic-ai/mcp-gw-governed-cli:0.8.11
     - name: mcp-gw-remote-shell
-      image: ghcr.io/apelogic-ai/mcp-gw-remote-shell:0.8.10
+      image: ghcr.io/apelogic-ai/mcp-gw-remote-shell:0.8.11
     - name: github-mcp-server
       image: ghcr.io/github/github-mcp-server:v1.6.0
   # Release images and the chart have signed GitHub build-provenance
@@ -40,8 +40,6 @@ annotations:
   # so it does not describe this Sigstore-backed evidence and is omitted.
   artifacthub.io/changes: |
     - kind: changed
-      description: Generic wrapper session IDs are signed. A per-user OAuth wrapper derives the key from its token encryption key and resumes a caller's own session after a restart; made-up, foreign and older unsigned IDs are refused. The restart that installs this version needs one client reconnect.
-    - kind: fixed
-      description: A tool call on a session a generic wrapper cannot use (for example one opened before the wrapper restarted) is answered at once with HTTP 404 and the request's own JSON-RPC ID, instead of waiting until the client gives up.
-    - kind: fixed
-      description: Image builds retry the package index download up to five times when the Ubuntu snapshot mirror answers with a transient error.
+      description: A wrappers[] entry without its own image runs the released generic-wrapper image at the chart's version with nothing else set, so a chart upgrade moves it like every other component. genericWrapper.image.repository has a default and genericWrapper.image.digest is optional; a digest written there still wins.
+    - kind: changed
+      description: The install notes name each enabled wrapper that pins its own image, because a chart upgrade does not move it.
