@@ -25,8 +25,8 @@ agentgateway:
 wrappers:
   - name: public-reference
     enabled: true
-    # Or leave image out and set genericWrapper.image {repository, tag, digest} once for every
-    # wrapper without one (a platform can write those map keys on each release).
+    # Or leave image out: the wrapper then runs the released image at the chart's version
+    # (genericWrapper.image), and a chart upgrade moves it. An image set here is a pin that stays.
     image:
       repository: ghcr.io/apelogic-ai/mcp-gw-generic-wrapper
       digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

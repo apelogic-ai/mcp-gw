@@ -938,12 +938,36 @@ describe("Kubernetes production chart", () => {
       ).toEqual([expect.stringContaining(`image: ${repository}@${shared}`)]);
     });
 
-    test("refuses a wrapper without its own image unless the shared image is pinned", () => {
+    // A plain chart version bump moves the wrapper: with nothing set, it runs the release's own image.
+    test("runs a wrapper without its own image from the released image when nothing is set", async () => {
+      const released = "ghcr.io/apelogic-ai/mcp-gw-generic-wrapper";
+      const { appVersion } = parse(await Bun.file("deploy/k8s/chart/Chart.yaml").text()) as {
+        appVersion: string;
+      };
+      expect(wrapperImageLines([withoutImage()])).toEqual([
+        expect.stringContaining(`image: ${released}:${appVersion}`),
+      ]);
+      // A mirror named once keeps following the chart's version.
+      expect(wrapperImageLines([withoutImage()], sharedArgs({ repository }))).toEqual([
+        expect.stringContaining(`image: ${repository}:${appVersion}`),
+      ]);
+      // A tag is used when there is no digest, and a digest wins over both.
+      expect(wrapperImageLines([withoutImage()], sharedArgs({ repository, tag: "0.8.6" }))).toEqual(
+        [expect.stringContaining(`image: ${repository}:0.8.6`)],
+      );
+      expect(wrapperImageLines([withoutImage()], sharedArgs({ digest: shared }))).toEqual([
+        expect.stringContaining(`image: ${released}@${shared}`),
+      ]);
+    });
+
+    test("refuses a shared image with a malformed digest or an emptied repository", () => {
       for (const [label, image, expected] of [
-        ["no shared image", {}, "genericWrapper.image.digest"],
-        ["tag only", { repository, tag: "0.8.6" }, "genericWrapper.image.digest"],
         ["malformed digest", { repository, tag: "0.8.6", digest: "sha256:not-a-digest" }, "digest"],
-        ["no repository", { tag: "0.8.6", digest: shared }, "genericWrapper.image.repository"],
+        [
+          "emptied repository",
+          { repository: "", digest: shared },
+          "genericWrapper.image.repository",
+        ],
       ] as const) {
         const result = helmTemplateResult([
           ...genericWrapperBaseArgs(),
@@ -4023,6 +4047,11 @@ describe("Kubernetes production chart", () => {
     expect(notes).toContain("MCP Gateway");
     expect(notes).toContain("kubectl get pods");
     expect(notes).toContain("ClusterIP");
+    // A wrapper that pins its own image is named, because a chart upgrade does not move it.
+    expect(notes).toContain(
+      "These wrappers pin their own image, so a chart upgrade does not move them:",
+    );
+    expect(notes).toContain("{{- if and .enabled .image }}");
   });
 
   test("rejects incomplete production profiles and incomplete or duplicate provider targets", () => {

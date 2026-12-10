@@ -220,13 +220,14 @@ agentgateway:
 # empty default renders no additional Kubernetes objects or gateway targets.
 wrappers: []
 
-# The generic-wrapper image for wrappers[] entries that set no image of their own. An entry's own image
-# always wins. It's a map key, so a platform that writes image references into values (map keys only) can
-# update it on each release. When an entry uses it, digest must be a sha256 digest; the image runs by
-# digest and the tag is informational.
+# The generic-wrapper image for wrappers[] entries that set no image of their own. With nothing set it is
+# the released image at this chart's appVersion, so a chart version bump moves every such wrapper. It's a
+# map key, so a platform that writes image references into values (map keys only) can write the release's
+# digest here; a digest wins over the tag. Name a mirror in repository once. An entry's own image still
+# wins, but it is a pin a release can't update: prefer leaving it out.
 genericWrapper:
   image:
-    repository: ""
+    repository: ghcr.io/apelogic-ai/mcp-gw-generic-wrapper
     tag: ""
     digest: ""
 
