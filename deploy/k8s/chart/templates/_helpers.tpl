@@ -157,14 +157,27 @@ metadata:
 {{- end }}
 {{- end -}}
 
+{{/*
+An image reference. What an install sets wins, in this order: its digest, then its tag. With neither, the
+image follows the chart's version: by the digest the release wrote for that repository
+(releaseImageDigests, in a packaged chart), or else by the chart's appVersion as the tag.
+*/}}
 {{- define "mcp-gateway.image" -}}
 {{- $image := .image -}}
 {{- if kindIs "string" $image -}}
 {{- $image -}}
-{{- else if $image.digest -}}
-{{- printf "%s@%s" (required "image.repository is required when a component is enabled" $image.repository) $image.digest -}}
 {{- else -}}
-{{- printf "%s:%s" (required "image.repository is required when a component is enabled" $image.repository) ($image.tag | default .root.Chart.AppVersion) -}}
+{{- $repository := required "image.repository is required when a component is enabled" $image.repository -}}
+{{- $released := get (.root.Values.releaseImageDigests | default dict) $repository -}}
+{{- if $image.digest -}}
+{{- printf "%s@%s" $repository $image.digest -}}
+{{- else if $image.tag -}}
+{{- printf "%s:%s" $repository $image.tag -}}
+{{- else if $released -}}
+{{- printf "%s@%s" $repository $released -}}
+{{- else -}}
+{{- printf "%s:%s" $repository .root.Chart.AppVersion -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 

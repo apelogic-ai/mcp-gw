@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
@@ -123,6 +123,82 @@ describe("release artifacts", () => {
       pinnedValues.indexOf("googleWorkspace:"),
     );
     expect(remoteShellValues).toContain(`digest: "${digest}"`);
+  });
+
+  // What the release does to the chart before it packages it, on a copy: every first-party image an
+  // install runs from the released registry must come out of the packaged chart pinned by digest.
+  test("writes every first-party image digest into the chart, and the chart then renders them by digest", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "mcp-gw-chart-digests-"));
+    const chartDirectory = join(directory, "chart");
+    await cp("deploy/k8s/chart", chartDirectory, { recursive: true });
+    const components = [
+      "agentgateway",
+      "google-workspace",
+      "github-wrapper",
+      "generic-wrapper",
+      "governed-cli",
+      "remote-shell",
+    ];
+    // A different digest for each image, so a mix-up shows.
+    const digestOf = (component: string) =>
+      `sha256:${String(components.indexOf(component) + 1).repeat(64)}`;
+    const pin = Bun.spawn([
+      "bun",
+      "scripts/set-artifacthub-images.ts",
+      "--chart",
+      join(chartDirectory, "Chart.yaml"),
+      "--values",
+      join(chartDirectory, "values.yaml"),
+      ...components.flatMap((component) => [`--${component}-digest`, digestOf(component)]),
+      "--github-mcp-server-digest",
+      `sha256:${"f".repeat(64)}`,
+    ]);
+    expect(await pin.exited).toBe(0);
+
+    const { parse } = await import("yaml");
+    const values = parse(await readFile(join(chartDirectory, "values.yaml"), "utf8")) as {
+      releaseImageDigests: Record<string, string>;
+    };
+    expect(values.releaseImageDigests).toEqual(
+      Object.fromEntries(
+        components.map((component) => [
+          `ghcr.io/apelogic-ai/mcp-gw-${component}`,
+          digestOf(component),
+        ]),
+      ),
+    );
+
+    const render = (extra: string[]) => {
+      const result = Bun.spawnSync(["helm", "template", "mcp-gateway", chartDirectory, ...extra]);
+      expect(result.exitCode, result.stderr.toString()).toBe(0);
+      return result.stdout
+        .toString()
+        .split("\n")
+        .filter((line) => /^\s*image: .*mcp-gw-/.test(line))
+        .map((line) => line.trim().replace(/^image: /, ""));
+    };
+    // The production bundle sets no image values: the gateway, the Google Workspace wrapper (and the
+    // migrations job that uses its image) and the GitHub wrapper.
+    const bundle = render([
+      "--values",
+      "deploy/k8s/examples/values-production-bundle.example.yaml",
+    ]);
+    expect(bundle.length).toBeGreaterThan(0);
+    for (const image of bundle) expect(image).toMatch(/@sha256:[0-9a-f]{64}$/);
+    expect(new Set(bundle)).toEqual(
+      new Set(
+        ["agentgateway", "google-workspace", "github-wrapper"].map(
+          (component) => `ghcr.io/apelogic-ai/mcp-gw-${component}@${digestOf(component)}`,
+        ),
+      ),
+    );
+    // The two execution services also keep the digest written into their own values, as before.
+    const written = parse(await readFile(join(chartDirectory, "values.yaml"), "utf8")) as Record<
+      string,
+      { image: { digest: string } }
+    >;
+    expect(written.governedCli!.image.digest).toBe(digestOf("governed-cli"));
+    expect(written.remoteShell!.image.digest).toBe(digestOf("remote-shell"));
   });
 
   test("publishes and attests the generated GitHub governance catalog", async () => {

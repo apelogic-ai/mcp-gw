@@ -1,8 +1,11 @@
 #!/usr/bin/env bun
 /**
  * Pin release chart image metadata after the component images are published.
- * Artifact Hub receives immutable image coordinates, and opt-in execution
- * services receive their published runtime digests in the packaged values.
+ * Artifact Hub receives immutable image coordinates, opt-in execution
+ * services receive their published runtime digests in the packaged values,
+ * and the packaged values receive every first-party image digest keyed by
+ * repository (releaseImageDigests), so an install that follows the chart's
+ * version runs each image by digest.
  *
  * The first-party `mcp-gw-*` images and the reviewed upstream GitHub MCP
  * Server are repinned by digest. The committed Chart.yaml keeps tag-based
@@ -74,6 +77,32 @@ writeFileSync(chartPath, doc.toString());
 const values = parseDocument(readFileSync(valuesPath, "utf8"));
 values.setIn(["governedCli", "image", "digest"], digestByName["mcp-gw-governed-cli"]);
 values.setIn(["remoteShell", "image", "digest"], digestByName["mcp-gw-remote-shell"]);
+
+// Every first-party image, keyed by the repository the chart itself names for it. A repository the chart
+// names for a first-party image must have a digest here, or a new component would ship unpinned.
+const repositoryPrefix = "ghcr.io/apelogic-ai/";
+const firstPartyDigests: Record<string, string> = {};
+for (const [name, digest] of Object.entries(digestByName)) {
+  if (name.startsWith("mcp-gw-")) firstPartyDigests[`${repositoryPrefix}${name}`] = digest!;
+}
+const namedRepositories = new Set<string>();
+const collect = (node: unknown): void => {
+  if (Array.isArray(node)) return node.forEach(collect);
+  if (!node || typeof node !== "object") return;
+  const record = node as Record<string, unknown>;
+  const image = record.image as { repository?: unknown } | undefined;
+  if (image && typeof image === "object" && typeof image.repository === "string") {
+    namedRepositories.add(image.repository);
+  }
+  Object.values(record).forEach(collect);
+};
+collect(values.toJS());
+for (const repository of namedRepositories) {
+  if (repository.startsWith(`${repositoryPrefix}mcp-gw-`) && !firstPartyDigests[repository]) {
+    throw new Error(`the chart names ${repository}, and the release gave no digest for it`);
+  }
+}
+values.setIn(["releaseImageDigests"], values.createNode(firstPartyDigests));
 writeFileSync(valuesPath, values.toString());
 console.log(`Pinned ${annotationKey} images by digest in ${chartPath}:`);
 for (const entry of images) {

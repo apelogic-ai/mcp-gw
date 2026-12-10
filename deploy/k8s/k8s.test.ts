@@ -991,6 +991,104 @@ describe("Kubernetes production chart", () => {
     });
   });
 
+  // A release writes the digest of each image it published into the packaged chart, keyed by repository.
+  // An install that follows the chart's version from that repository then runs by digest; anything an
+  // install sets itself (a mirror, a tag, a digest) is used as it is.
+  describe("release image digests", () => {
+    const gateway = "ghcr.io/apelogic-ai/mcp-gw-agentgateway";
+    const wrapper = "ghcr.io/apelogic-ai/mcp-gw-generic-wrapper";
+    const gatewayDigest = `sha256:${"c".repeat(64)}`;
+    const wrapperDigest = `sha256:${"d".repeat(64)}`;
+    const released = [
+      "--set-json",
+      `releaseImageDigests=${JSON.stringify({ [gateway]: gatewayDigest, [wrapper]: wrapperDigest })}`,
+    ];
+    const withoutImage = () => {
+      const [entry] = genericWrappers();
+      const { image: _image, ...rest } = entry!;
+      return rest;
+    };
+    const images = (extraArgs: string[] = []) => {
+      const rendered = helmTemplate([
+        ...genericWrapperBaseArgs(),
+        ...extraArgs,
+        "--set-json",
+        `wrappers=${JSON.stringify([withoutImage()])}`,
+      ]);
+      const first = (kind: string, name: string) =>
+        renderedResource(rendered, kind, name)
+          .split("\n")
+          .find((line) => line.trim().startsWith("image:"))!
+          .trim();
+      const entry = withoutImage() as { name: string };
+      return {
+        gateway: first("Deployment", "mcp-gateway-agentgateway"),
+        wrapper: first("Deployment", `mcp-gateway-generic-wrapper-${entry.name}`),
+      };
+    };
+
+    test("runs an image that follows the chart's version by the release's digest", () => {
+      expect(images(released)).toEqual({
+        gateway: `image: ${gateway}@${gatewayDigest}`,
+        wrapper: `image: ${wrapper}@${wrapperDigest}`,
+      });
+    });
+
+    test("renders as before when the chart carries no release digests", async () => {
+      const { appVersion } = parse(await Bun.file("deploy/k8s/chart/Chart.yaml").text()) as {
+        appVersion: string;
+      };
+      expect(images()).toEqual({
+        gateway: `image: ${gateway}:${appVersion}`,
+        wrapper: `image: ${wrapper}:${appVersion}`,
+      });
+    });
+
+    test("leaves what an install sets itself alone: a tag, a mirror, a digest", async () => {
+      const { appVersion } = parse(await Bun.file("deploy/k8s/chart/Chart.yaml").text()) as {
+        appVersion: string;
+      };
+      const mirror = "registry.example.com/platform/mcp-gw-agentgateway";
+      const own = `sha256:${"e".repeat(64)}`;
+      expect(images([...released, "--set-string", "agentgateway.image.tag=0.8.6"]).gateway).toBe(
+        `image: ${gateway}:0.8.6`,
+      );
+      expect(
+        images([...released, "--set-string", `agentgateway.image.repository=${mirror}`]).gateway,
+      ).toBe(`image: ${mirror}:${appVersion}`);
+      expect(
+        images([...released, "--set-string", `agentgateway.image.digest=${own}`]).gateway,
+      ).toBe(`image: ${gateway}@${own}`);
+      expect(images([...released, "--set-string", "genericWrapper.image.tag=0.8.6"]).wrapper).toBe(
+        `image: ${wrapper}:0.8.6`,
+      );
+    });
+
+    test("refuses a release digest that is not a sha256 digest", () => {
+      const result = helmTemplateResult([
+        ...genericWrapperBaseArgs(),
+        "--set-json",
+        `releaseImageDigests=${JSON.stringify({ [gateway]: "latest" })}`,
+      ]);
+      assertHelmRejected(result);
+      expect(result.stderr.toString()).toContain("releaseImageDigests");
+    });
+
+    test("every container image in the chart goes through the shared image helpers", async () => {
+      const templates = new Bun.Glob("deploy/k8s/chart/templates/**/*.yaml");
+      const direct: string[] = [];
+      for await (const file of templates.scan(".")) {
+        for (const line of (await Bun.file(file).text()).split("\n")) {
+          if (!/^\s*image:/.test(line)) continue;
+          if (!/include "mcp-gateway\.(image|genericWrapperImage)"/.test(line)) {
+            direct.push(`${file}: ${line.trim()}`);
+          }
+        }
+      }
+      expect(direct).toEqual([]);
+    });
+  });
+
   test("rejects unpinned and colliding generic wrapper definitions", () => {
     const wrappers = genericWrappers();
     const cases = [
