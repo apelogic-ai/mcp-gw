@@ -22,17 +22,21 @@ Service, ServiceAccount, NetworkPolicy, and matching AgentGateway
 target. Supported upstreams are Streamable HTTP and a stdio command packaged
 in the same image; an HTTP server may instead run as a pinned sidecar. Supported
 credential modes are none, an existing Secret-backed static header, token
-exchange, and per-user authorization-code OAuth. Every wrapper image and
-sidecar image must be pinned by digest. A wrapper entry may leave out `image`
-and run from the shared `genericWrapper.image` (`repository`, `tag`, `digest`)
-instead. That's a map key, so a platform that writes image references into
-values can update it on each release. An entry's own image always wins. A
-wrapper that uses the shared image needs `genericWrapper.image.digest` set to a
-sha256 digest; it runs by digest, and the tag is informational. Charts before
-this release refuse `genericWrapper` and a wrapper without `image` at schema
-validation. So point a platform at `genericWrapper.image.*` only after a chart
-that accepts it is deployed, and before rolling the chart back below it, remove
-those platform paths and give the wrapper its own image again. `wrappers: []` is the default and
+exchange, and per-user authorization-code OAuth. A wrapper entry should leave
+out `image`: it then runs from the shared `genericWrapper.image` (`repository`,
+`tag`, `digest`), which defaults to the released generic-wrapper image at this
+chart's version. So a chart upgrade moves every such wrapper, with nothing to
+edit. `genericWrapper.image` is a map key: name a mirror in `repository` once,
+and a platform that writes image references into values can write each
+release's `digest` there; a digest wins over the tag. An entry's own `image`
+(repository plus a required digest) is still accepted and still wins, but it is
+a pin a release can't update, and the install notes name each wrapper that has
+one. A sidecar image must be pinned by digest. The third-party
+`githubMcp.image.tag` is set by the chart and moves with a chart release unless
+your values override it. Charts before 0.8.6 refuse `genericWrapper` and a
+wrapper without `image` at schema validation, and charts before 0.8.11 refuse a
+shared image without a digest. So before rolling the chart back below those,
+give `genericWrapper.image` a digest, or the wrapper its own image again. `wrappers: []` is the default and
 renders no generic-wrapper objects.
 
 Per-user OAuth additionally needs the shared PostgreSQL migrations, an exact

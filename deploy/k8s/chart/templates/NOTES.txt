@@ -16,3 +16,15 @@ Configure one supported ingress source before exposing it publicly. Do not
 publish wrapper lifecycle routes unless connectionLifecycle is explicitly
 enabled for trusted in-cluster callers.
 {{- end }}
+{{- $ownImage := list }}
+{{- range .Values.wrappers }}
+{{- if and .enabled .image }}
+{{- $ownImage = append $ownImage .name }}
+{{- end }}
+{{- end }}
+{{- if $ownImage }}
+
+These wrappers pin their own image, so a chart upgrade does not move them:
+{{ join ", " $ownImage }}. Remove `image` from the entry to run the released
+image (genericWrapper.image), which follows the chart's version.
+{{- end }}

@@ -8,6 +8,21 @@ records the human-maintained compatibility summary.
 
 ## [Unreleased]
 
+### Changed
+
+- Chart: a `wrappers[]` entry without its own `image` now runs the released generic-wrapper image at the
+  chart's version with nothing else set, so a chart upgrade moves it like every other component.
+  - `genericWrapper.image.repository` defaults to `ghcr.io/apelogic-ai/mcp-gw-generic-wrapper`. Name a
+    mirror there once.
+  - `genericWrapper.image.digest` is no longer required. Empty, the image is `repository:tag`, and an
+    empty tag is the chart's appVersion. A digest written there still wins, so a platform that writes
+    release digests keeps running by digest.
+  - An entry's own `image` is still accepted, still needs a digest and still wins, so values in use today
+    render exactly as before. It is a pin a release can't update: the install notes now name each
+    enabled wrapper that has one. Remove `image` from the entry to follow releases.
+  - Rollback: charts before this one refuse a shared image without a digest. Before rolling back below
+    it, write the digest into `genericWrapper.image.digest`, or give the wrapper its own image again.
+
 ## [0.8.10] - 2026-12-09
 
 ### Fixed
