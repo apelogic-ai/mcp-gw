@@ -41,7 +41,7 @@ describe("Kubernetes production chart", () => {
     ]);
 
     expect(manifestGoldenDigest(rendered)).toBe(
-      "80a3bb74df86be4c23b1fd6f97cbd7c515d12f24fe424092ceccf9770ecc5903",
+      "052147b742476f3c33b8222a200c8b97c7a0b9cd849e3b620befb9d3a18948c4",
     );
   });
 
@@ -149,11 +149,11 @@ describe("Kubernetes production chart", () => {
       "--set-string",
       "governedCli.image.digest=",
       "--set-string",
-      "governedCli.image.tag=0.8.10",
+      "governedCli.image.tag=0.8.11",
     ]);
 
     expect(digestRendered).toContain(`mcp-gw-governed-cli@${digest}`);
-    expect(tagRendered).toContain("mcp-gw-governed-cli:0.8.10");
+    expect(tagRendered).toContain("mcp-gw-governed-cli:0.8.11");
   });
 
   test("rejects incomplete or conflicting governed CLI wiring", () => {
@@ -3723,7 +3723,7 @@ describe("Kubernetes production chart", () => {
     ]);
 
     expect(rendered).toContain("name: mcp-gateway-github-wrapper");
-    expect(rendered).toContain("image: ghcr.io/apelogic-ai/mcp-gw-github-wrapper:0.8.10");
+    expect(rendered).toContain("image: ghcr.io/apelogic-ai/mcp-gw-github-wrapper:0.8.11");
     expect(rendered).toContain("GITHUB_MCP_UPSTREAM_URL");
     expect(rendered).toContain("name: mcp-runtime");
     expect(rendered).toContain("name: mcp-gateway-github-mcp");
