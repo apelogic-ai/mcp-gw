@@ -1,0 +1,57 @@
+name: Security scan
+
+# Scans bun.lock (bun audit) with the shared security scan named in `uses:`, which keeps one issue per advisory and
+# package, labelled `security` and `severity:*`; the security fix flow (.hypershell/flows/cve-fix.yaml) works those
+# issues. The plan job runs for pull requests and any ref but main with a read-only token and only prints the plan;
+# the sync job, the only one that can write issues, runs only on main (push, the hourly schedule, or a manual run).
+# Both run only in this repository: mirrors and forks that copy its workflows don't scan or open issues. Pass the
+# same commit in `uses:` and `scan-ref`.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "47 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# Runs that change issues never overlap, so a push and the schedule can't both open the same issue.
+concurrency:
+  group: security-scan-${{ github.event_name == 'pull_request' && github.ref || 'sync' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: security scan / plan
+    if: >-
+      github.repository == 'apelogic-ai/mcp-gw'
+      && (github.ref != 'refs/heads/main' || github.event_name == 'pull_request')
+    permissions:
+      contents: read
+    uses: apelogic-ai/steward-run/.github/workflows/security-scan.yml@d89a54939c82f6a9939637639f96bb0bb786cd65
+    with:
+      repository: apelogic-ai/mcp-gw
+      mode: plan
+      scan-ref: d89a54939c82f6a9939637639f96bb0bb786cd65
+      bun-lockfile: bun.lock
+      # Keep in step with the CI workflow's Bun.
+      bun-version: "1.2.21"
+
+  sync:
+    name: security scan / sync issues
+    if: >-
+      github.repository == 'apelogic-ai/mcp-gw'
+      && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      issues: write
+    uses: apelogic-ai/steward-run/.github/workflows/security-scan.yml@d89a54939c82f6a9939637639f96bb0bb786cd65
+    with:
+      repository: apelogic-ai/mcp-gw
+      mode: sync
+      scan-ref: d89a54939c82f6a9939637639f96bb0bb786cd65
+      bun-lockfile: bun.lock
+      # Keep in step with the CI workflow's Bun.
+      bun-version: "1.2.21"
