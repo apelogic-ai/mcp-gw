@@ -30,6 +30,8 @@ const PUBLIC_CONTRACT_IDENTIFIERS = [
   '"steward":',
   "`steward`",
   "`steward-apiserver`",
+  // The shared security scan, a reusable workflow in a public repository: its exact path is a public contract.
+  "apelogic-ai/steward-run/.github/workflows/security-scan.yml",
 ];
 const PRIVATE_ENVIRONMENT_PATTERNS = [
   /apelogic\.io/i,
@@ -40,23 +42,41 @@ const PRIVATE_ENVIRONMENT_PATTERNS = [
   /\b\d{12}\b/,
 ];
 
+// The internal product names a text mentions, once the public contract identifiers are taken out.
+function internalProductNames(text: string): string[] {
+  const content = PUBLIC_CONTRACT_IDENTIFIERS.reduce(
+    (value, identifier) => value.replaceAll(identifier, ""),
+    text,
+  ).toLowerCase();
+  return INTERNAL_PRODUCT_NAMES.filter((name) => content.includes(name));
+}
+
 describe("public repository content", () => {
   test("does not mention internal control-plane product names", async () => {
     const violations: string[] = [];
 
     for (const path of await listTextFiles(".")) {
-      const content = PUBLIC_CONTRACT_IDENTIFIERS.reduce(
-        (value, identifier) => value.replaceAll(identifier, ""),
-        await readFile(path, "utf8"),
-      );
-      for (const name of INTERNAL_PRODUCT_NAMES) {
-        if (content.toLowerCase().includes(name)) {
-          violations.push(path);
-        }
+      if (internalProductNames(await readFile(path, "utf8")).length > 0) {
+        violations.push(path);
       }
     }
 
     expect(violations).toEqual([]);
+  });
+
+  test("allows only the exact shared security scan path, not the product name around it", () => {
+    const scan = "apelogic-ai/steward-run/.github/workflows/security-scan.yml";
+    expect(internalProductNames(`uses: ${scan}@0123456789abcdef0123456789abcdef01234567`)).toEqual(
+      [],
+    );
+    const runner = `apelogic-ai/${"ste"}${"ward"}-run`;
+    for (const text of [
+      `uses: ${runner}/.github/workflows/other.yml@main`,
+      `# the shared workflow in ${runner}`,
+      `${scan} from ${"ste"}${"ward"}`,
+    ]) {
+      expect(internalProductNames(text)).not.toEqual([]);
+    }
   });
 
   test("does not publish private environment or cloud infrastructure identifiers", async () => {
