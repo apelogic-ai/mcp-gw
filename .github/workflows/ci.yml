@@ -74,8 +74,25 @@ jobs:
           ref: ${{ steps.agentgateway-source.outputs.ref }}
           path: .build/agentgateway
 
+      # Docker Hub refuses hosted runners: the daemon (buildx builder image, docker run, Compose) and buildkit
+      # (Dockerfile base images) pull Docker Hub images through Google's public mirror. References and digests are
+      # unchanged.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          set -euo pipefail
+          config=/etc/docker/daemon.json
+          if sudo test -s "$config"; then current="$(sudo cat "$config")"; else current='{}'; fi
+          printf '%s' "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$config.new" >/dev/null
+          sudo mv "$config.new" "$config"
+          sudo systemctl restart docker
+          docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -qF '"https://mirror.gcr.io/"'
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Build pinned AgentGateway candidate
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
